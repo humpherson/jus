@@ -159,3 +159,37 @@ still checks the available project files. Production asset and journal checks re
 Sign out acts immediately: desktop places it in the main navigation with a log-out
 icon; small screens show the same icon and a text link at the top right. There is
 no account dialog, and the mobile bottom bar retains My days, Trends and Notes.
+
+## GitHub Pages deployment (poshgravy.com)
+
+Pages is configured with **GitHub Actions** as its source and `poshgravy.com`
+as its custom domain. The deployment workflow is manual: pushes and pull requests
+run CI without publishing. Once these changes are on `main`:
+
+1. In **Settings → Secrets and variables → Actions → Variables**, add repository
+   variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the intended
+   live Supabase project. These are public frontend values; never supply a
+   service-role key, database password or connection string. The local `.env.local`
+   file is ignored and is not available to Actions.
+2. Set Supabase Auth's Site URL to `https://poshgravy.com` and allow
+   `https://poshgravy.com/` for confirmation and recovery callbacks. Verify email
+   confirmation and recovery on the final domain. This workflow does not change
+   Supabase, DNS or GitHub repository settings.
+3. Enable **Enforce HTTPS** in Pages when available. Restrict the `github-pages`
+   environment to `main`; add required reviewers if approval is needed for each release.
+4. When ready to publish, open **Actions → Deploy GitHub Pages → Run workflow**
+   and select `main`. Other branches cannot deploy. CI (including browser and
+   database security tests) must pass before building and publishing the artifact.
+
+`npm run build:pages` builds with the root `/` base used by the custom domain,
+then copies the public app shell into each known route directory. This supports
+opening and reloading `/notes`, `/trends` and auth routes on static Pages hosting;
+Pages may normalize these to trailing-slash URLs. No private content is generated
+into those files. A `404.html` shell lets unknown URLs reach the router while
+retaining an HTTP 404 status. The artifact contains `CNAME` and `.nojekyll`.
+A new application route must also be added to `scripts/prepare-pages.mjs`.
+
+After deployment, smoke-test sign-in, direct route reloads, sign-out, confirmation
+and password recovery at `https://poshgravy.com`. To roll back, revert the release
+commit on `main`, then run the deployment workflow again. Deployment was not run
+as part of preparing this configuration.

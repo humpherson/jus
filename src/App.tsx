@@ -101,6 +101,7 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
   const [exiting, setExiting] = useState(false);
   const signingOut = useRef(false);
   const previousUser = useRef<string | null>(null);
+  const sessionReady = useRef(false);
   const logoutRequest = useRef<Promise<boolean> | null>(null);
   useEffect(() => {
     const {
@@ -109,9 +110,11 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
       if (signingOut.current && event !== "SIGNED_IN" && event !== "SIGNED_OUT")
         return;
       const freshSignIn =
+        sessionReady.current &&
         event === "SIGNED_IN" &&
         session &&
         previousUser.current !== session.user.id;
+      if (event === "INITIAL_SESSION") sessionReady.current = true;
       if (event === "SIGNED_IN") signingOut.current = false;
       previousUser.current = session?.user.id ?? null;
       setAuth((previous) => ({

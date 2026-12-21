@@ -23,7 +23,8 @@
     "test:dates": "node scripts/test-timezones.mjs",
     "test:live": "npm run build && node scripts/test-live.mjs",
     "icons": "node scripts/generate-icons.mjs",
-    "test:branding": "node --test tests/branding.test.mjs"
+    "test:branding": "node --test tests/branding.test.mjs",
+    "build:pages": "npm run build -- --base=/ && node scripts/prepare-pages.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.4",

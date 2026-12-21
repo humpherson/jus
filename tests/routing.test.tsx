@@ -208,3 +208,19 @@ it("registration and forgotten-password modes have their own URLs", async () => 
     screen.getByRole("heading", { name: "Reset your password." }),
   ).toBeVisible();
 });
+
+it("preserves a deep link when startup emits SIGNED_IN before INITIAL_SESSION", async () => {
+  const mock = clientFixture();
+  render(
+    <>
+      <AccountApp client={mock.client} />
+      <Probe />
+    </>,
+    { route: "/notes" },
+  );
+  mock.emit("SIGNED_IN", session);
+  await screen.findByRole("heading", { name: "Your reflections." });
+  expect(route()).toBe("/notes");
+  mock.emit("INITIAL_SESSION", session);
+  expect(route()).toBe("/notes");
+});
