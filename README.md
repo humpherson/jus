@@ -1,0 +1,161 @@
+# jus.
+
+A little time for jus
+
+Private daily reflection through a green, amber and red monthly mosaic.
+Production MVP in development; not approved for public launch.
+
+## Run locally
+
+Use Node 24 (`nvm use`) and `npm ci`.
+
+```sh
+cp .env.example .env.local
+# Set the development URL and PUBLIC publishable/anon key.
+npm run dev
+```
+
+Normal mode requires valid Supabase client configuration. Missing or invalid values
+show a configuration screen, never example entries. New accounts start empty.
+Never supply a service-role or secret key to a Vite variable.
+
+```sh
+npm run dev:demo      # Explicit examples, held in memory and reset on reload
+npm run build        # TypeScript + normal account bundle
+npm run build:demo   # Explicit example bundle; do not deploy as the production app
+npm run preview
+```
+
+The original renderer is preserved only in `prototype-preview/`.
+
+```sh
+python3 -m http.server 8080 --directory prototype-preview
+```
+
+## Page URLs and authentication
+
+| URL                | Page or action                                                 |
+| ------------------ | -------------------------------------------------------------- |
+| `/`                | My days; the landing page after a fresh sign-in                |
+| `/trends`          | Trends                                                         |
+| `/notes`           | Notes                                                          |
+| `/sign-out`        | Clears the session, then replaces the URL with `/sign-in`      |
+| `/sign-in`         | Sign in                                                        |
+| `/sign-up`         | Create an account                                              |
+| `/forgot-password` | Request a recovery email                                       |
+| `/reset-password`  | Set a new password with a valid authenticated/recovery session |
+
+Navigation uses React Router links, with active-page styling and browser back/forward
+support. An existing session restores the requested journal page after reload.
+A signed-out visitor opening a private URL is redirected to `/sign-in`; signing in
+then lands on My days. Auth refresh events do not move the user away from their page.
+The sign-out route hides private content before waiting for the SDK and offers Retry
+if logout fails. Journal notes and auth credentials are never added to navigation URLs.
+
+Vite development and preview servers support these SPA URLs. The chosen production
+host must serve `index.html` for application routes such as `/notes` and `/trends`
+while preserving the requested URL and serving static assets normally. Verify this
+rewrite behavior during staging; no hosting or Supabase auth settings are changed
+by this routing update. Confirmation/recovery callbacks still return to the configured
+app base URL, which routes valid recovery sessions to `/reset-password`.
+
+## Verification
+
+```sh
+npm run check        # Typecheck, lint, unit/integration tests, production build
+npx playwright install chromium
+npm run test:e2e     # Local demo + preserved baseline, six widths, keyboard and axe
+npm run format:check
+npm run test:dates   # Date logic in four device timezones
+npm run test:db      # Disposable local PostgreSQL 16+ security checks
+```
+
+Default browser tests use explicit demo data. The separately invoked live runner verifies hosted auth/journal/RLS with disposable accounts; real email delivery remains pending.
+See [the plan/audit](docs/DEVELOPMENT_PLAN.md) for progress and release blockers,
+[database setup](docs/SUPABASE.md) for migration/security verification and
+[verification evidence](docs/VERIFICATION.md) for exact current results.
+
+## Source map
+
+- `src/App.tsx`: authentication boundary, session lifecycle, explicit demo gate.
+- `src/components/`: mobile/desktop shell, monthly mosaic, trends, notes, auth, modal.
+- `src/domain/journal.ts`: dates, validation, periods and descriptive analytics.
+- `src/data/`: Supabase client and bounded repositories; isolated in-memory demo.
+- `src/hooks/useToday.ts`: midnight/focus date refresh.
+- `supabase/migrations/`: versioned SQL; initial migration applied to the approved linked development project.
+- `prototype-preview/`: immutable visual/behavior reference.
+
+No private notes go to localStorage, telemetry, URLs or console logs in application
+code. Supabase stores session credentials for session restoration; shared-device
+users should sign out. No offline support or automatic guest-data migration.
+Hosting security headers, retention, account export/deletion, live timezone enforcement verification,
+real-device/screen-reader checks and staging approval remain launch requirements.
+
+Accounts use a stable timezone detected on first journal access, retained while
+travelling. Server policies and the app use this timezone; historical entries stay
+calendar dates. There is no timezone-change
+or offline-sync feature in this milestone.
+
+For the owner-approved linked development project only, `npm run test:live -- bcdpqqqrdxqrwtudepjm`
+creates and deletes disposable accounts and verifies real RLS, auth, recovery and journal flows.
+It requires local Supabase CLI login/link and port 5173 to be free. Read the
+[remote-write and credential handling details](docs/SUPABASE.md) before running it.
+
+## Brand icons and share metadata
+
+Branding updates from `brand.config.json` and the SVG master at
+`public/brandmark.svg`. `npm run icons` regenerates all favicons, device icons,
+social-share images and metadata; builds do this automatically. The app wordmark,
+tagline and headings also read the same configuration.
+
+To update the brand:
+
+1. Edit `name`, `tagline` and any other public copy in `brand.config.json`.
+2. Replace the SVG master, or set `logoPath` to another SVG path inside `public/`.
+3. Run `npm run icons` to preview the generated outputs.
+
+```sh
+npm run icons
+```
+
+`npm run dev`, `npm run dev:demo`, `npm run build` and `npm run build:demo` also
+regenerate assets automatically, so a normal build includes the latest branding.
+Do not hand-edit the generated metadata block or icon files.
+
+The generator uses `favicons` and `sharp` to update:
+
+- SVG and ICO favicons, plus 16/32/48 px PNG fallbacks.
+- Apple touch, Android/home-screen and maskable icons.
+- Safari pinned-tab SVG and Windows tile/browser configuration.
+- `site.webmanifest` (browser mode; no service worker or offline functionality).
+- A 1200×630 share card, with the configured name, tagline and headline. Text is
+  measured and fitted to its available area; a trailing dot is accented only when
+  it is actually part of the configured name.
+- Static title, description, canonical, theme/device tags, Open Graph and Twitter/X
+  metadata, including automatically derived image alt text.
+
+Non-square SVGs are contained without cropping. The monochrome pinned-tab variant
+retains the SVG's own geometry and viewBox. Optionally label a purely decorative
+background element `id="brand-background"` to omit it from that silhouette.
+Check the generated artwork after replacing a logo, particularly small icons and
+monochrome/maskable variants.
+
+A content-derived version updates image, favicon and manifest URLs when the logo or
+configuration changes. Social platforms may still need their page preview cache
+refreshed after deployment. Commit the configuration, SVG master and generated files.
+There is no need to rename internal package/database identifiers for a public rebrand.
+
+`npm run test:branding` exercises a different app name/strapline, special characters,
+a wide replacement SVG, long-name fitting, repeatable generation and changed image
+URLs. Browser checks verify delivery without executing React. Local metadata points
+to the configured public domain; actual social previews require an approved HTTPS
+deployment there. Generation does not publish anything, alter Supabase callbacks,
+or read private journal entries.
+
+When the archived `prototype-preview/` and internal `docs/` are excluded from a
+public checkout, the archive-only browser test is explicitly skipped and formatting
+still checks the available project files. Production asset and journal checks remain active.
+
+Sign out acts immediately: desktop places it in the main navigation with a log-out
+icon; small screens show the same icon and a text link at the top right. There is
+no account dialog, and the mobile bottom bar retains My days, Trends and Notes.

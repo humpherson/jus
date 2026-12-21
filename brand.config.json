@@ -1,0 +1,14 @@
+{
+  "name": "jus.",
+  "tagline": "A little time for jus",
+  "description": "A private daily mood journal. Notice your days, add a little reflection, and explore your mood over time.",
+  "siteUrl": "https://poshgravy.com/",
+  "themeColor": "#f3f6fa",
+  "accentColor": "#3678b4",
+  "logoPath": "brandmark.svg",
+  "headline": "Your days, in colour.",
+  "wordmarkColor": "#244f78",
+  "wordmarkAccentColor": "#75a4d7",
+  "textColor": "#24384f",
+  "mutedColor": "#536a80"
+}
