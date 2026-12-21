@@ -38,9 +38,14 @@ export function Journal({
   const [month, setMonth] = useState(today.slice(0, 7) + "-01");
   const [period, setPeriod] = useState<Period>("This month");
   const [page, setPage] = useState<string[]>([]);
-  const [loaded, setLoaded] = useState<{ key: string; entries: Entry[] }>();
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    repository: Repository;
+    entries: Entry[];
+  }>();
   const [loadError, setLoadError] = useState<{
     key: string;
+    repository: Repository;
     message: string;
   }>();
   const [revision, setRevision] = useState(0);
@@ -61,13 +66,9 @@ export function Journal({
     [view, month, period, today],
   );
   const before = page.at(-1);
-  const queryKey = JSON.stringify([
-    view,
-    days[0],
-    days.at(-1),
-    before,
-    revision,
-  ]);
+  // Refresh attempts share a data identity, so the current page stays visible.
+  // Different accounts, views and date ranges must still load independently.
+  const queryKey = JSON.stringify([view, days[0], days.at(-1), before]);
   const start = days[0],
     end = days.at(-1)!;
   useEffect(() => {
@@ -80,7 +81,7 @@ export function Journal({
       )
       .then((entries) => {
         if (active) {
-          setLoaded({ key: queryKey, entries });
+          setLoaded({ key: queryKey, repository, entries });
           setLoadError(undefined);
         }
       })
@@ -88,6 +89,7 @@ export function Journal({
         if (active)
           setLoadError({
             key: queryKey,
+            repository,
             message:
               "Your journal could not be loaded. Check your connection and try again.",
           });
@@ -96,7 +98,7 @@ export function Journal({
       active = false;
       controller.abort();
     };
-  }, [repository, view, start, end, before, queryKey]);
+  }, [repository, view, start, end, before, queryKey, revision]);
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
     window.addEventListener("focus", refresh);
@@ -107,8 +109,14 @@ export function Journal({
     const timer = setTimeout(() => setNotice(""), 4000);
     return () => clearTimeout(timer);
   }, [notice]);
-  const entries = loaded?.key === queryKey ? loaded.entries : undefined;
-  const error = loadError?.key === queryKey ? loadError.message : "";
+  const entries =
+    loaded?.key === queryKey && loaded.repository === repository
+      ? loaded.entries
+      : undefined;
+  const error =
+    loadError?.key === queryKey && loadError.repository === repository
+      ? loadError.message
+      : "";
   async function openDay(day: string) {
     if (day > today) return;
     opening.current?.abort();
@@ -193,10 +201,14 @@ export function Journal({
           </Link>
         </header>
         <div className="page">
-          {error ? (
+          {error && (
             <section className="card" role="alert">
-              <h1>Let’s try again</h1>
-              <p className="secondary">{error}</p>
+              {entries ? <h2>Let’s try again</h2> : <h1>Let’s try again</h1>}
+              <p className="secondary">
+                {entries
+                  ? "Your latest changes could not be loaded. Showing the last loaded journal. Check your connection and try again."
+                  : error}
+              </p>
               <button
                 className="outline-button"
                 onClick={() => {
@@ -207,10 +219,13 @@ export function Journal({
                 Retry
               </button>
             </section>
-          ) : !entries ? (
-            <p role="status" className="card">
-              Loading your journal…
-            </p>
+          )}
+          {!entries ? (
+            !error && (
+              <p role="status" className="card">
+                Loading your journal…
+              </p>
+            )
           ) : view === "month" ? (
             <MonthView
               banner={banner}

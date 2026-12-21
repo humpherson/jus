@@ -3,6 +3,57 @@ import { existsSync } from "node:fs";
 import sharp from "sharp";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+
+test("desktop focus refresh keeps journal content, scroll and keyboard focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  for (const path of ["/", "/trends", "/notes"]) {
+    await page.goto(path);
+    await expect(page.locator(".page h1")).toBeVisible();
+    const result = await page.evaluate(async () => {
+      const heading = document.querySelector(".page h1")!;
+      const link = document.querySelector<HTMLAnchorElement>(
+        'nav[aria-label="Journal"] a',
+      )!;
+      link.focus();
+      window.scrollTo(0, 150);
+      const scroll = window.scrollY;
+      let showedLoading = false;
+      const observer = new MutationObserver((changes) => {
+        for (const change of changes) {
+          for (const node of change.addedNodes) {
+            if (node.textContent?.includes("Loading your journal…"))
+              showedLoading = true;
+          }
+        }
+      });
+      observer.observe(document.querySelector(".page")!, {
+        childList: true,
+        subtree: true,
+      });
+      for (let i = 0; i < 3; i++) {
+        window.dispatchEvent(new Event("focus"));
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+      }
+      observer.disconnect();
+      return {
+        keptContent: heading === document.querySelector(".page h1"),
+        keptFocus: document.activeElement === link,
+        keptScroll: window.scrollY === scroll,
+        showedLoading,
+      };
+    });
+    expect(result).toEqual({
+      keptContent: true,
+      keptFocus: true,
+      keptScroll: true,
+      showedLoading: false,
+    });
+  }
+});
+
 for (const width of [320, 375, 390, 430, 768, 1440]) {
   test(`mosaic and entry flow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

@@ -1,5 +1,5 @@
 import { render } from "./render";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Journal } from "../src/components/Journal";
@@ -13,6 +13,103 @@ const stub = (): Repository => ({
   remove: vi.fn().mockResolvedValue(undefined),
 });
 describe("private journal", () => {
+  it.each([
+    ["month", "Your days, in colour."],
+    ["trends", "See the bigger picture."],
+    ["notes", "Your reflections."],
+  ] as const)(
+    "keeps %s mounted while focus refreshes data",
+    async (view, title) => {
+      const repository = stub();
+      render(<Journal repository={repository} view={view} />);
+      const heading = await screen.findByRole("heading", { name: title });
+      let resolve!: (entries: Entry[]) => void;
+      vi.mocked(repository.list).mockReturnValueOnce(
+        new Promise((done) => {
+          resolve = done;
+        }),
+      );
+      fireEvent.focus(window);
+      expect(repository.list).toHaveBeenCalledTimes(2);
+      expect(heading).toBeVisible();
+      expect(
+        screen.queryByText("Loading your journal…"),
+      ).not.toBeInTheDocument();
+      await act(async () =>
+        resolve([
+          {
+            day: today,
+            mood: "green",
+            note: "Updated on another device",
+            revision: 1,
+          },
+        ]),
+      );
+      expect(screen.getByRole("heading", { name: title })).toBe(heading);
+      if (view === "month") {
+        expect(
+          screen.getByRole("button", { name: "Edit today’s entry" }),
+        ).toBeVisible();
+      } else if (view === "notes") {
+        expect(screen.getByText("Updated on another device")).toBeVisible();
+      } else {
+        expect(
+          screen.getByText("1 of 1 logged days match today (including today)."),
+        ).toBeVisible();
+      }
+    },
+  );
+  it("preserves loaded data on a failed background refresh and retries without flashing", async () => {
+    const repository = stub();
+    render(<Journal repository={repository} />);
+    const heading = await screen.findByRole("heading", {
+      name: "Your days, in colour.",
+    });
+    vi.mocked(repository.list).mockRejectedValueOnce(
+      new Error("Private provider detail"),
+    );
+    fireEvent.focus(window);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Showing the last loaded journal",
+    );
+    expect(
+      screen.queryByText("Private provider detail"),
+    ).not.toBeInTheDocument();
+    expect(heading).toBeVisible();
+    let resolve!: (entries: Entry[]) => void;
+    vi.mocked(repository.list).mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(heading).toBeVisible();
+    expect(screen.queryByText("Loading your journal…")).not.toBeInTheDocument();
+    await act(async () => resolve([]));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+  it("does not show another range or repository's cached data while loading", async () => {
+    const repository = stub();
+    const { rerender } = render(<Journal repository={repository} />);
+    await screen.findByRole("button", { name: "Previous month" });
+    vi.mocked(repository.list).mockReturnValue(new Promise(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(screen.getByText("Loading your journal…")).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Your days, in colour." }),
+    ).not.toBeInTheDocument();
+    // Even an unkeyed replacement cannot retain the old repository's data.
+    const replacement = stub();
+    rerender(<Journal repository={replacement} />);
+    await screen.findByRole("button", { name: "Previous month" });
+    const pending = stub();
+    vi.mocked(pending.list).mockReturnValue(new Promise(() => {}));
+    rerender(<Journal repository={pending} />);
+    expect(screen.getByText("Loading your journal…")).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Your days, in colour." }),
+    ).not.toBeInTheDocument();
+  });
   it("starts empty, saves a note, then refreshes the displayed data", async () => {
     const repository = stub();
     vi.mocked(repository.save).mockImplementation(async (entry) => {
