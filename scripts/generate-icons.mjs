@@ -179,7 +179,7 @@ export async function generateBrandAssets({
     .slice(0, 12);
   const versioned = (path) => `${path}?v=${version}`;
   const title = `${brand.name} — ${brand.tagline}`;
-  const shareAlt = `${brand.name} brandmark and wordmark with the tagline ${brand.tagline}.`;
+  const shareAlt = `${brand.name} brandmark and wordmark with the tagline ${brand.tagline}`;
   const socialUrl = versioned(new URL("social-card.png", canonical).href);
   const source = await sharp(master, { density: 768 })
     .resize(1024, 1024, {

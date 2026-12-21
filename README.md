@@ -1,6 +1,6 @@
 # jus.
 
-A little time for jus
+A little time for jus.
 
 Private daily reflection through a green, amber and red monthly mosaic.
 Production MVP in development; not approved for public launch.
