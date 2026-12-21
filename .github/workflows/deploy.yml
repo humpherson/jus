@@ -1,8 +1,12 @@
 name: Deploy GitHub Pages
 
-# Publishing is an explicit owner action, never a side effect of a push or PR.
+# Publish successful main-branch push checks; retain manual releases.
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ["CI"]
+    branches: ["main"]
+    types: [completed]
 
 permissions:
   contents: read
@@ -13,20 +17,49 @@ concurrency:
 
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
 
   build:
     needs: verify
+    # An automatic run has already passed CI; a manual run verifies it above.
+    # Explicit status checking permits the intentionally skipped verify job.
+    if: >-
+      ${{ !cancelled() &&
+      ((github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/main' && needs.verify.result == 'success') ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)) }}
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.release.outputs.current }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # workflow_run's default SHA may be newer than the commit CI tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Skip superseded main commits
+        id: release
+        run: |
+          git fetch --no-tags origin main
+          if [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'current=false' >> "$GITHUB_OUTPUT"
+            echo 'A newer commit is on main; this release is skipped.'
+          fi
       - uses: actions/setup-node@v4
+        if: steps.release.outputs.current == 'true'
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+        if: steps.release.outputs.current == 'true'
       - name: Build production site for poshgravy.com
+        if: steps.release.outputs.current == 'true'
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
@@ -43,11 +76,13 @@ jobs:
           NODE
           npm run build:pages
       - uses: actions/upload-pages-artifact@v4
+        if: steps.release.outputs.current == 'true'
         with:
           path: dist
 
   deploy:
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write

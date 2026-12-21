@@ -160,8 +160,9 @@ no account dialog, and the mobile bottom bar retains My days, Trends and Notes.
 ## GitHub Pages deployment (poshgravy.com)
 
 Pages is configured with **GitHub Actions** as its source and `poshgravy.com`
-as its custom domain. The deployment workflow is manual: pushes and pull requests
-run CI without publishing. Once these changes are on `main`:
+as its custom domain. Successful CI runs for pushes to `main` automatically trigger
+deployment. Pull requests, other branches, failed/cancelled CI and weekly scheduled
+checks do not publish. Once these changes are on `main`:
 
 1. In **Settings → Secrets and variables → Actions → Variables**, add repository
    variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the intended
@@ -174,9 +175,14 @@ run CI without publishing. Once these changes are on `main`:
    Supabase, DNS or GitHub repository settings.
 3. Enable **Enforce HTTPS** in Pages when available. Restrict the `github-pages`
    environment to `main`; add required reviewers if approval is needed for each release.
-4. When ready to publish, open **Actions → Deploy GitHub Pages → Run workflow**
-   and select `main`. Other branches cannot deploy. CI (including browser and
-   database security tests) must pass before building and publishing the artifact.
+4. Push or merge changes to `main`. After CI passes, **Deploy GitHub Pages** builds
+   the exact commit that passed checks and publishes it. Superseded commits are
+   skipped if `main` has already moved on. The workflow must exist on the default
+   branch for the automatic trigger to work.
+
+For a manual release or retry, open **Actions → Deploy GitHub Pages → Run workflow**
+and select `main`. Manual runs repeat CI before publishing. Other branches cannot
+deploy. Existing environment approval rules still apply to automatic releases.
 
 `npm run build:pages` builds with the root `/` base used by the custom domain,
 then copies the public app shell into each known route directory. This supports
@@ -188,5 +194,5 @@ A new application route must also be added to `scripts/prepare-pages.mjs`.
 
 After deployment, smoke-test sign-in, direct route reloads, sign-out, confirmation
 and password recovery at `https://poshgravy.com`. To roll back, revert the release
-commit on `main`, then run the deployment workflow again. Deployment was not run
-as part of preparing this configuration.
+commit on `main`; successful CI will deploy the revert automatically. Deployment
+was not run as part of preparing this configuration.
