@@ -3,6 +3,10 @@ on:
   push:
   pull_request:
   workflow_call:
+  schedule:
+    - cron: "17 7 * * 1"
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -13,6 +17,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run audit
       - run: npm run check
       - run: npm run format:check
       - run: npm run test:dates

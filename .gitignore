@@ -11,6 +11,14 @@ CODEX_HANDOVER.md
 .eslintcache
 *.tsbuildinfo
 
+# Private security findings, remediation notes and review documentation
+# Keep these in docs/ (already ignored); also protect documents elsewhere.
+SECURITY*.md
+security-*.md
+security_*.md
+/security-reports/
+/security-notes/
+
 # Test reports and captured browser/session artifacts
 /coverage/
 /playwright-report/
@@ -81,5 +89,4 @@ pnpm-debug.log*
 Thumbs.db
 Desktop.ini
 
-# Source, lockfiles, tests, migrations, docs and prototype-preview stay versioned:
-# they are required for reproducible builds, CI and visual regression reference.
+# Production source, lockfiles, tests and migrations stay versioned for builds and CI.

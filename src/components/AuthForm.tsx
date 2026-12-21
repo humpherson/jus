@@ -1,3 +1,4 @@
+import { routePath } from "../paths";
 import { useLocation, useNavigate } from "react-router-dom";
 import { brand } from "../brand";
 import { useRef, useState } from "react";
@@ -14,7 +15,7 @@ export function AuthForm({
   recovered: () => void;
 }) {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const pathname = routePath(useLocation().pathname);
   const mode: Mode = recovery
     ? "reset"
     : pathname === "/sign-up"

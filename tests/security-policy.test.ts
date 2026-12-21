@@ -1,0 +1,39 @@
+import { expect, it } from "vitest";
+import { contentSecurityPolicy, securityHeaders } from "../security-policy";
+
+it("restricts connections to the configured origin and never allows inline scripts or eval", () => {
+  const policy = contentSecurityPolicy("https://example.supabase.co/path");
+  expect(policy).toContain("connect-src 'self' https://example.supabase.co;");
+  expect(policy).toContain("script-src 'self';");
+  expect(policy).not.toContain("unsafe-eval");
+  expect(policy).toContain("object-src 'none'");
+  expect(policy).toContain("base-uri 'none'");
+  expect(policy).toContain("form-action 'self'");
+  expect(policy).not.toContain("frame-ancestors");
+  expect(contentSecurityPolicy()).toContain("connect-src 'self';");
+  expect(contentSecurityPolicy("http://127.0.0.1:54321")).toContain(
+    "http://127.0.0.1:54321",
+  );
+});
+
+it.each([
+  "javascript:alert(1)",
+  "http://example.com",
+  "https://user:password@example.com",
+])("rejects unsafe policy origins: %s", (origin) =>
+  expect(() => contentSecurityPolicy(origin)).toThrow(),
+);
+
+it("exports framing and other HTTP protections without implying meta support", () => {
+  const headers = securityHeaders("https://example.supabase.co");
+  expect(headers["Content-Security-Policy"]).toContain(
+    "frame-ancestors 'none'",
+  );
+  expect(headers["X-Frame-Options"]).toBe("DENY");
+  expect(headers["X-Content-Type-Options"]).toBe("nosniff");
+  expect(headers["Referrer-Policy"]).toBe("no-referrer");
+  expect(headers["Permissions-Policy"]).toBe(
+    "camera=(), microphone=(), geolocation=()",
+  );
+  expect(headers["Strict-Transport-Security"]).toBe("max-age=31536000");
+});

@@ -42,6 +42,13 @@ do $$ begin
   update public.mood_entries set mood = 'red' where day = '2026-01-01' and revision = 1;
   if found then raise exception 'Stale write succeeded'; end if;
 end $$;
+-- User text stays data, including strings resembling HTML and SQL syntax.
+update public.mood_entries set note = $note$<img src=x onerror="alert(1)">'; DROP TABLE public.mood_entries; --$note$ where day = '2026-01-01';
+do $$ begin
+  if (select note from public.mood_entries where day = '2026-01-01') <> $note$<img src=x onerror="alert(1)">'; DROP TABLE public.mood_entries; --$note$ then
+    raise exception 'Literal note content was altered';
+  end if;
+end $$;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
 do $$ begin
   if exists(select 1 from public.journal_settings) then raise exception 'Other account settings read was allowed'; end if;

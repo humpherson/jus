@@ -1,3 +1,4 @@
+import { routePath } from "./paths";
 import { brand } from "./brand";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -54,7 +55,7 @@ export function App() {
 function DemoApp() {
   const repository = useMemo(() => demoRepository(todayKey()), []);
   const [leftDemo, setLeftDemo] = useState(false);
-  const { pathname } = useLocation();
+  const pathname = routePath(useLocation().pathname);
   const exit = useCallback(async () => {
     setLeftDemo(true);
     return true;
@@ -85,7 +86,7 @@ function DemoApp() {
 
 export function AccountApp({ client }: { client: SupabaseClient }) {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const pathname = routePath(useLocation().pathname);
   const navigateRef = useRef(navigate);
   useEffect(() => {
     navigateRef.current = navigate;

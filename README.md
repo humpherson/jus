@@ -88,9 +88,6 @@ See [the plan/audit](docs/DEVELOPMENT_PLAN.md) for progress and release blockers
 No private notes go to localStorage, telemetry, URLs or console logs in application
 code. Supabase stores session credentials for session restoration; shared-device
 users should sign out. No offline support or automatic guest-data migration.
-Hosting security headers, retention, account export/deletion, live timezone enforcement verification,
-real-device/screen-reader checks and staging approval remain launch requirements.
-
 Accounts use a stable timezone detected on first journal access, retained while
 travelling. Server policies and the app use this timezone; historical entries stay
 calendar dates. There is no timezone-change

@@ -16,7 +16,7 @@
     "format:check": "prettier --check --no-error-on-unmatched-pattern src tests docs scripts *.json *.ts *.js index.html README.md",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "npm run build && playwright test",
+    "test:e2e": "node scripts/build-e2e.mjs && playwright test",
     "check": "npm run typecheck && npm run lint && npm run test && npm run test:branding && npm run build",
     "test:rls": "node scripts/test-rls.mjs",
     "test:db": "bash scripts/test-db.sh",
@@ -24,7 +24,9 @@
     "test:live": "npm run build && node scripts/test-live.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "test:branding": "node --test tests/branding.test.mjs",
-    "build:pages": "npm run build -- --base=/ && node scripts/prepare-pages.mjs"
+    "build:pages": "npm run build -- --base=/ && node scripts/prepare-pages.mjs",
+    "security:headers": "node scripts/print-security-headers.mjs",
+    "audit": "npm audit --audit-level=moderate"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.4",

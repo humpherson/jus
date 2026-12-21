@@ -4,6 +4,53 @@ import sharp from "sharp";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+test("hostile note strings remain inert through save, display and edit", async ({
+  page,
+}) => {
+  // Local, memory-only demo. Never submits test content to production accounts.
+  await page.goto("/");
+  const notes = [
+    '<img src=x onerror="window.__noteExecuted=true">',
+    '<svg onload="window.__noteExecuted=true"></svg>',
+    "</textarea><script>window.__noteExecuted=true</script>",
+    '<a href="javascript:window.__noteExecuted=true">open</a>',
+    "'; DROP TABLE mood_entries; --",
+  ];
+  let dialogs = 0;
+  page.on("dialog", async (dialog) => {
+    dialogs++;
+    await dialog.dismiss();
+  });
+  for (const note of notes) {
+    await page.goto("/");
+    await page
+      .getByRole("button", { name: "Check in today", exact: true })
+      .click();
+    await page.getByRole("button", { name: /Red A hard day/ }).click();
+    await page.getByLabel(/A little note/).fill(note);
+    await page
+      .getByRole("button", { name: "Save check-in", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Edit today’s entry", exact: true }),
+    ).toBeVisible();
+    await page
+      .locator(".sidebar nav")
+      .getByRole("link", { name: "Notes", exact: true })
+      .click();
+    const row = page.locator(".note-row").filter({ hasText: note });
+    await expect(row).toHaveCount(1);
+    await expect(row.locator("script, img, svg, iframe, a")).toHaveCount(0);
+    await row.click();
+    await expect(page.getByLabel(/A little note/)).toHaveValue(note);
+    expect(
+      await page.evaluate(() => Reflect.get(window, "__noteExecuted")),
+    ).toBeUndefined();
+    await page.keyboard.press("Escape");
+  }
+  expect(dialogs).toBe(0);
+});
+
 test("desktop focus refresh keeps journal content, scroll and keyboard focus", async ({
   page,
 }) => {

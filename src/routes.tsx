@@ -1,3 +1,4 @@
+import { routePath } from "./paths";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Navigate,
@@ -61,7 +62,7 @@ export function JournalRoutes({
 }
 
 export function RouteEffects() {
-  const { pathname } = useLocation();
+  const pathname = routePath(useLocation().pathname);
   const previous = useRef(pathname);
   useEffect(() => {
     const titles: Record<string, string> = {

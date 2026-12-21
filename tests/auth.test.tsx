@@ -88,6 +88,28 @@ it("uses neutral signup confirmation and recovery responses", async () => {
   );
 });
 
+it.each([
+  ["/sign-up/", "Create account", "signUp"],
+  ["/forgot-password/", "Send recovery email", "resetPasswordForEmail"],
+] as const)(
+  "selects the correct auth operation at %s",
+  async (route, button, operation) => {
+    const mock = mockClient();
+    render(<AuthForm client={mock.client} recovered={vi.fn()} />, { route });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "test@example.com" },
+    });
+    if (operation === "signUp")
+      fireEvent.change(screen.getByLabelText("Password"), {
+        target: { value: "a-long-password-123" },
+      });
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    await screen.findByRole("status");
+    expect(mock.auth[operation]).toHaveBeenCalledTimes(1);
+    expect(mock.auth.signInWithPassword).not.toHaveBeenCalled();
+  },
+);
+
 it("keeps account-settings failures private and ignores late refresh after sign-out", async () => {
   const mock = mockClient();
   render(<AccountApp client={mock.client} />);

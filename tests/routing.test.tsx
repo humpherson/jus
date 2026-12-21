@@ -224,3 +224,34 @@ it("preserves a deep link when startup emits SIGNED_IN before INITIAL_SESSION", 
   mock.emit("INITIAL_SESSION", session);
   expect(route()).toBe("/notes");
 });
+
+it("signs out from a trailing-slash route", async () => {
+  const mock = clientFixture();
+  render(
+    <>
+      <AccountApp client={mock.client} />
+      <Probe />
+    </>,
+    { route: "/sign-out/" },
+  );
+  mock.emit("INITIAL_SESSION", session);
+  await waitFor(() => expect(route()).toBe("/sign-in"));
+  expect(mock.auth.signOut).toHaveBeenCalledTimes(1);
+  expect(repository.list).not.toHaveBeenCalled();
+});
+
+it("restores a recovery form at a trailing-slash route without exposing journal data", async () => {
+  const mock = clientFixture();
+  render(
+    <>
+      <AccountApp client={mock.client} />
+      <Probe />
+    </>,
+    { route: "/reset-password/" },
+  );
+  mock.emit("INITIAL_SESSION", session);
+  expect(
+    await screen.findByRole("heading", { name: "Choose a new password." }),
+  ).toBeVisible();
+  expect(repository.list).not.toHaveBeenCalled();
+});
