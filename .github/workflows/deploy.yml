@@ -82,7 +82,11 @@ jobs:
 
   deploy:
     needs: build
-    if: needs.build.outputs.publish == 'true'
+    # Automatic runs intentionally skip verify. Override the implicit success()
+    # check across that dependency chain, but require a successful current build.
+    if: >-
+      ${{ always() && !cancelled() &&
+          needs.build.result == 'success' && needs.build.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
