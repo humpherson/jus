@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "jus-journal",
+  "version": "1.0.0",
+  "description": "Record daily moods, retrieve your journal and notes, and view calculated mood trends. Confirm every change before saving.",
+  "homepage": "https://poshgravy.com",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "jus.",
+        "shortDescription": "A little time for jus.",
+        "longDescription": "Your private daily mood journal. Connect your jus. account to read requested entries and notes, see recorded mood statistics, and prepare check-in changes. Confirm or cancel each change in its preview card.",
+        "developerName": "CONFIGURE_BEFORE_SUBMISSION",
+        "privacyPolicyURL": "https://poshgravy.com/privacy/",
+        "websiteURL": "https://poshgravy.com",
+        "supportURL": "https://poshgravy.com/support/",
+        "composerIcon": "./assets/brandmark.svg",
+        "logo": "./assets/brandmark.svg"
+      }
+    }
+  }
+}

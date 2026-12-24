@@ -9,6 +9,7 @@ export default ts.config(
       "prototype-preview/**",
       "src/app.js",
       "src/preview.js",
+      "supabase/functions/jus-mcp/widget.generated.ts",
     ],
   },
   js.configs.recommended,

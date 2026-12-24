@@ -440,13 +440,17 @@
 
     // OAuth server configuration
     "oauth_server": {
-      // Enable OAuth server functionality
-      "enabled": false,
+      // Local only. Hosted activation requires the reviewed setup runbook.
+      "enabled": true,
       // Path for OAuth consent flow UI
       "authorization_url_path": "/oauth/consent",
       // Allow dynamic client registration
       "allow_dynamic_registration": false
     }
+  },
+
+  "functions": {
+    "jus-mcp": { "verify_jwt": false }
   },
 
   "edge_runtime": {

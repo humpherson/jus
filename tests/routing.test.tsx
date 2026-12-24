@@ -255,3 +255,27 @@ it("restores a recovery form at a trailing-slash route without exposing journal 
   ).toBeVisible();
   expect(repository.list).not.toHaveBeenCalled();
 });
+
+it("preserves a bounded OAuth request through sign-in instead of landing on My days", async () => {
+  const mock = clientFixture();
+  mock.client.auth.oauth = {
+    getAuthorizationDetails: vi
+      .fn()
+      .mockResolvedValue({ data: null, error: { message: "expired" } }),
+  } as unknown as SupabaseClient["auth"]["oauth"];
+  render(
+    <>
+      <AccountApp client={mock.client} />
+      <Probe />
+    </>,
+    { route: "/oauth/consent/?authorization_id=request-123" },
+  );
+  mock.emit("INITIAL_SESSION", null);
+  await waitFor(() => expect(route()).toBe("/sign-in"));
+  mock.emit("SIGNED_IN", session);
+  await waitFor(() => expect(route()).toBe("/oauth/consent"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "unavailable or expired",
+  );
+  expect(repository.list).not.toHaveBeenCalled();
+});

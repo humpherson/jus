@@ -1,0 +1,301 @@
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { e2eEnvironment } from "../../e2e-config";
+
+const origin = "http://127.0.0.1:5174";
+const clientId = "10000000-0000-4000-8000-000000000001";
+const userId = "00000000-0000-4000-8000-000000000001";
+const callback = "https://chatgpt.com/jus-test-callback";
+
+async function mockAccount(page: Page, alreadyApproved = false) {
+  const calls: { path: string; body: unknown }[] = [];
+  const user = {
+    id: userId,
+    aud: "authenticated",
+    role: "authenticated",
+    email: "fixture@example.invalid",
+    app_metadata: {},
+    user_metadata: {},
+    created_at: "2026-01-01T00:00:00Z",
+  };
+  // Synthetic session for an intercepted API, never a usable account token.
+  const encode = (v: unknown) =>
+    Buffer.from(JSON.stringify(v)).toString("base64url");
+  const token = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: userId, aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.synthetic`;
+  await page.route(`${e2eEnvironment.VITE_SUPABASE_URL}/**`, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const raw = route.request().postData();
+    calls.push({ path, body: raw ? JSON.parse(raw) : null });
+    let data: unknown;
+    if (path === "/auth/v1/token")
+      data = {
+        access_token: token,
+        refresh_token: "fixture-only",
+        token_type: "bearer",
+        expires_in: 3600,
+        user,
+      };
+    else if (path === "/auth/v1/user") data = user;
+    else if (path.endsWith("/consent"))
+      data = { redirect_url: `${callback}?error=access_denied&state=fixture` };
+    else if (path.includes("/oauth/authorizations/"))
+      data = alreadyApproved
+        ? { redirect_url: `${callback}?code=fixture&state=fixture` }
+        : {
+            authorization_id: "browser-fixture",
+            client: { id: clientId, name: "jus. ChatGPT" },
+            redirect_uri: callback,
+          };
+    else if (path.endsWith("/mcp_clients")) {
+      const client = {
+        client_id: clientId,
+        name: "jus. ChatGPT",
+        enabled: true,
+        redirect_uris: [callback],
+      };
+      data = alreadyApproved ? [client] : client;
+    } else if (path.endsWith("/mcp_connections"))
+      data = [
+        {
+          client_id: clientId,
+          active: true,
+          connected_at: "2026-12-20T12:00:00Z",
+        },
+      ];
+    else if (path.endsWith("/get_or_create_journal_timezone"))
+      data = "Europe/London";
+    else data = null;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(data),
+    });
+  });
+  await page.route(`${callback}**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><title>Fixture callback</title><h1>Returned to ChatGPT</h1>",
+    }),
+  );
+  return calls;
+}
+
+async function signIn(page: Page) {
+  await page
+    .getByLabel("Email", { exact: true })
+    .fill("fixture@example.invalid");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("fixture-password-123");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+for (const width of [320, 390, 1440]) {
+  test(`OAuth handoff and explicit denial at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const calls = await mockAccount(page);
+    await page.goto(
+      `${origin}/oauth/consent/?authorization_id=browser-fixture&next=https://evil.invalid`,
+    );
+    await expect(page).toHaveURL(
+      /\/sign-in\?authorization_id=browser-fixture$/,
+    );
+    await signIn(page);
+    await expect(
+      page.getByRole("heading", { name: "Connect jus. to ChatGPT" }),
+    ).toBeVisible();
+    const allow = page.getByRole("button", { name: "Allow connection" });
+    await expect(allow).toBeDisabled();
+    await page.getByRole("checkbox").check();
+    await expect(allow).toBeEnabled();
+    expect(
+      calls.some(
+        (c) => c.path.endsWith("/mcp_connect") || c.path.endsWith("/consent"),
+      ),
+    ).toBe(false);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    expect(
+      (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id),
+    ).toEqual([]);
+    await page.screenshot({
+      path: `test-results/consent-${width}.png`,
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Deny connection" }).click();
+    await expect(page).toHaveURL(
+      /chatgpt\.com\/jus-test-callback\?error=access_denied/,
+    );
+    expect(calls.find((c) => c.path.endsWith("/consent"))?.body).toEqual({
+      action: "deny",
+    });
+    expect(calls.some((c) => c.path.endsWith("/mcp_connect"))).toBe(false);
+  });
+}
+
+test("an existing OAuth grant still requires fresh journal consent before reconnecting", async ({
+  page,
+}) => {
+  const calls = await mockAccount(page, true);
+  await page.goto(`${origin}/oauth/consent?authorization_id=browser-fixture`);
+  await signIn(page);
+  await expect(
+    page.getByRole("button", { name: "Allow connection" }),
+  ).toBeDisabled();
+  expect(calls.some((c) => c.path.endsWith("/mcp_connect"))).toBe(false);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Allow connection" }).click();
+  await expect(page).toHaveURL(/chatgpt\.com\/jus-test-callback\?code=fixture/);
+  expect(calls.filter((c) => c.path.endsWith("/mcp_connect"))).toHaveLength(1);
+});
+
+test("a signed-in account can disconnect through the dedicated page", async ({
+  page,
+}) => {
+  const calls = await mockAccount(page);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(`${origin}/connections/`);
+  await expect(page).toHaveURL(/\/sign-in\?return_to=connections$/);
+  await signIn(page);
+  await page.getByRole("button", { name: "Disconnect ChatGPT" }).click();
+  await expect(page.getByText("No apps are connected.")).toBeVisible();
+  expect(calls.find((c) => c.path.endsWith("/mcp_disconnect"))?.body).toEqual({
+    p_client_id: clientId,
+  });
+});
+
+test("public privacy and support pages load without a session", async ({
+  page,
+}) => {
+  for (const path of ["privacy", "support"]) {
+    await page.goto(`${origin}/${path}/`);
+    await expect(page.locator("main h1")).toBeVisible();
+    await expect(page.getByRole("note")).toContainText("not yet enabled");
+    expect(
+      (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id),
+    ).toEqual([]);
+  }
+});
+
+for (const width of [320, 390, 1440]) {
+  test(`built MCP card bridge confirms only after a click at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const generated = await readFile(
+      "supabase/functions/jus-mcp/widget.generated.ts",
+      "utf8",
+    );
+    const html = JSON.parse(
+      generated
+        .slice(generated.indexOf("export default ") + 15)
+        .trim()
+        .replace(/;$/, ""),
+    );
+    // A local protocol host exercises the production card and actual Apps SDK.
+    await page.route("**/__card-fixture", (r) =>
+      r.fulfill({ contentType: "text/html", body: html }),
+    );
+    await page.route("**/__host-fixture", (r) =>
+      r.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><html lang=en><title>Local MCP host</title><body></body></html>",
+      }),
+    );
+    await page.goto("http://127.0.0.1:5173/__host-fixture");
+    await page.evaluate(() => {
+      const calls: unknown[] = [];
+      Reflect.set(window, "fixtureCalls", calls);
+      window.addEventListener("message", (e) => {
+        const frame = document.querySelector("iframe");
+        if (e.source !== frame?.contentWindow) return;
+        const message = e.data;
+        const send = (value: unknown) =>
+          frame.contentWindow!.postMessage(value, "*");
+        if (message.method === "ui/initialize")
+          send({
+            jsonrpc: "2.0",
+            id: message.id,
+            result: {
+              protocolVersion: message.params.protocolVersion,
+              hostInfo: { name: "local-fixture", version: "1" },
+              hostCapabilities: { serverTools: {} },
+              hostContext: { theme: "light", displayMode: "inline" },
+            },
+          });
+        if (message.method === "ui/notifications/initialized")
+          send({
+            jsonrpc: "2.0",
+            method: "ui/notifications/tool-result",
+            params: {
+              content: [],
+              structuredContent: {
+                result: {
+                  action: "create",
+                  day: "2026-12-22",
+                  mood: "amber",
+                  note: '<img src=x onerror="alert(1)">',
+                  timezone: "Europe/London",
+                },
+              },
+              _meta: { approval_ticket: "fixture-ticket" },
+            },
+          });
+        if (message.method === "tools/call") {
+          calls.push(message.params);
+          send({
+            jsonrpc: "2.0",
+            id: message.id,
+            result: {
+              content: [],
+              structuredContent: {
+                result: {
+                  status: "saved",
+                  action: "create",
+                  day: "2026-12-22",
+                  revision: 1,
+                },
+              },
+            },
+          });
+        }
+      });
+      const frame = document.createElement("iframe");
+      frame.src = "/__card-fixture";
+      frame.title = "Review journal change";
+      frame.style.cssText = "width:100%;height:850px;border:0";
+      document.body.style.margin = "0";
+      document.body.append(frame);
+    });
+    const card = page.frameLocator("iframe");
+    await expect(
+      card.getByRole("button", { name: "Confirm save" }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => Reflect.get(window, "fixtureCalls")),
+    ).toEqual([]);
+    await expect(card.locator("img")).toHaveCount(0);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .withRules(["color-contrast", "button-name", "label"])
+          .analyze()
+      ).violations.map((v) => v.id),
+    ).toEqual([]);
+    await page.screenshot({
+      path: `test-results/mcp-card-${width}.png`,
+      fullPage: true,
+    });
+    await card.getByRole("button", { name: "Confirm save" }).click();
+    await expect(card.getByRole("status")).toHaveText("Your change is saved.");
+    expect(
+      await page.evaluate(() => Reflect.get(window, "fixtureCalls")),
+    ).toMatchObject([
+      { name: "confirm_change", arguments: { ticket: "fixture-ticket" } },
+    ]);
+  });
+}

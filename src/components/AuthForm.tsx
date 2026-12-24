@@ -4,6 +4,7 @@ import { brand } from "../brand";
 import { useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Brand } from "./visuals";
+import { authQuery } from "../integrations";
 type Mode = "signin" | "signup" | "forgot" | "reset";
 export function AuthForm({
   client,
@@ -15,7 +16,8 @@ export function AuthForm({
   recovered: () => void;
 }) {
   const navigate = useNavigate();
-  const pathname = routePath(useLocation().pathname);
+  const location = useLocation();
+  const pathname = routePath(location.pathname);
   const mode: Mode = recovery
     ? "reset"
     : pathname === "/sign-up"
@@ -47,7 +49,8 @@ export function AuthForm({
     setBusy(true);
     setError("");
     setNotice("");
-    const redirectTo = new URL(import.meta.env.BASE_URL, location.origin).href;
+    const redirectTo = new URL(import.meta.env.BASE_URL, window.location.origin)
+      .href;
     try {
       const result =
         mode === "signup"
@@ -90,7 +93,7 @@ export function AuthForm({
         signup: "/sign-up",
         forgot: "/forgot-password",
         reset: "/reset-password",
-      }[next],
+      }[next] + authQuery(location.search),
     );
     setPassword("");
     setNotice("");

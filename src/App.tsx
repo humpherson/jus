@@ -16,38 +16,52 @@ import { todayKey, deviceTimezone } from "./domain/journal";
 import { AuthForm } from "./components/AuthForm";
 import { Brand } from "./components/visuals";
 import { JournalRoutes, RouteEffects, SignOutRoute } from "./routes";
+import { authQuery, integrationReturn } from "./integrations";
+import { OAuthConsent } from "./components/OAuthConsent";
+import { Connections } from "./components/Connections";
+import { PublicInfo } from "./components/PublicInfo";
 const client = configuredClient();
 
 export function App() {
   return (
     <>
       <RouteEffects />
-      {isDemo ? (
-        <DemoApp />
-      ) : client ? (
-        <AccountApp client={client} />
-      ) : (
-        <Routes>
-          <Route
-            path="/sign-in"
-            element={
-              <main className="auth-page" tabIndex={-1}>
-                <section className="card auth-card">
-                  <Brand />
-                  <h1 className="text-2xl mt-6">
-                    Your journal needs a connection.
-                  </h1>
-                  <p className="secondary">
-                    Account access is unavailable because this environment has
-                    not been configured. No journal data has been loaded.
-                  </p>
-                </section>
-              </main>
-            }
-          />
-          <Route path="*" element={<Navigate to="/sign-in" replace />} />
-        </Routes>
-      )}
+      <Routes>
+        <Route path="/privacy" element={<PublicInfo page="privacy" />} />
+        <Route path="/support" element={<PublicInfo page="support" />} />
+        <Route
+          path="*"
+          element={
+            isDemo ? (
+              <DemoApp />
+            ) : client ? (
+              <AccountApp client={client} />
+            ) : (
+              <Routes>
+                <Route
+                  path="/sign-in"
+                  element={
+                    <main className="auth-page" tabIndex={-1}>
+                      <section className="card auth-card">
+                        <Brand />
+                        <h1 className="text-2xl mt-6">
+                          Your journal needs a connection.
+                        </h1>
+                        <p className="secondary">
+                          Account access is unavailable because this environment
+                          has not been configured. No journal data has been
+                          loaded.
+                        </p>
+                      </section>
+                    </main>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/sign-in" replace />} />
+              </Routes>
+            )
+          }
+        />
+      </Routes>
     </>
   );
 }
@@ -86,7 +100,13 @@ function DemoApp() {
 
 export function AccountApp({ client }: { client: SupabaseClient }) {
   const navigate = useNavigate();
-  const pathname = routePath(useLocation().pathname);
+  const location = useLocation();
+  const pathname = routePath(location.pathname);
+  const returnPath = integrationReturn(pathname, location.search);
+  const returnRef = useRef(returnPath);
+  useEffect(() => {
+    returnRef.current = returnPath;
+  }, [returnPath]);
   const navigateRef = useRef(navigate);
   useEffect(() => {
     navigateRef.current = navigate;
@@ -135,7 +155,8 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
       // for the same user must not drag a reader away from Trends or Notes.
       if (event === "PASSWORD_RECOVERY" && session)
         navigateRef.current("/reset-password", { replace: true });
-      else if (freshSignIn) navigateRef.current("/", { replace: true });
+      else if (freshSignIn)
+        navigateRef.current(returnRef.current ?? "/", { replace: true });
     });
     return () => subscription.unsubscribe();
   }, [client]);
@@ -234,12 +255,26 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
           />
         ))}
         <Route
+          path="/oauth/consent"
+          element={
+            <Navigate to={`/sign-in${authQuery(location.search)}`} replace />
+          }
+        />
+        <Route
+          path="/connections"
+          element={<Navigate to="/sign-in?return_to=connections" replace />}
+        />
+        <Route
           path="/reset-password"
           element={<Navigate to="/forgot-password" replace />}
         />
         <Route path="*" element={<Navigate to="/sign-in" replace />} />
       </Routes>
     );
+  if (pathname === "/oauth/consent")
+    return <OAuthConsent key={identity} client={client} />;
+  if (pathname === "/connections")
+    return <Connections key={identity} client={client} />;
   if (!repository)
     return (
       <main className="auth-page" tabIndex={-1}>

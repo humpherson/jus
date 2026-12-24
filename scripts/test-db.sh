@@ -9,5 +9,7 @@ initdb -D "$task_db_dir/data" -U postgres --auth=trust --no-locale >/dev/null
 pg_ctl -D "$task_db_dir/data" -l "$task_db_dir/server.log" -o "-h 127.0.0.1 -p $task_db_port -k $task_db_dir" start >/dev/null
 psql -X -h 127.0.0.1 -p "$task_db_port" -U postgres -v ON_ERROR_STOP=1 -f tests/database/bootstrap.sql >/dev/null
 psql -X -h 127.0.0.1 -p "$task_db_port" -U postgres -v ON_ERROR_STOP=1 -f supabase/migrations/202612210001_mood_entries.sql >/dev/null
+psql -X -h 127.0.0.1 -p "$task_db_port" -U postgres -v ON_ERROR_STOP=1 -f supabase/migrations/202612230001_mcp.sql >/dev/null
 psql -X -h 127.0.0.1 -p "$task_db_port" -U postgres -v ON_ERROR_STOP=1 -f tests/database/security.sql >/dev/null
+psql -X -h 127.0.0.1 -p "$task_db_port" -U postgres -v ON_ERROR_STOP=1 -f tests/database/mcp.sql >/dev/null
 printf 'PASS: local PostgreSQL migration, owner RLS, grants, constraints, concurrency and cascade.\n'

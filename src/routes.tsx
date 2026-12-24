@@ -74,6 +74,10 @@ export function RouteEffects() {
       "/sign-up": "Create account",
       "/forgot-password": "Reset password",
       "/reset-password": "New password",
+      "/oauth/consent": "Connect ChatGPT",
+      "/connections": "Connected apps",
+      "/privacy": "Privacy",
+      "/support": "Support",
     };
     document.title = `${titles[pathname] ?? brand.tagline} — ${brand.name}`;
     if (previous.current !== pathname) {

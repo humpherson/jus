@@ -46,4 +46,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: psql -X -v ON_ERROR_STOP=1 -f tests/database/bootstrap.sql
       - run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/202612210001_mood_entries.sql
+      - run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/202612230001_mcp.sql
       - run: psql -X -v ON_ERROR_STOP=1 -f tests/database/security.sql
+      - run: psql -X -v ON_ERROR_STOP=1 -f tests/database/mcp.sql

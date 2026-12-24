@@ -3,7 +3,8 @@
 A little time for jus.
 
 Private daily reflection through a green, amber and red monthly mosaic.
-Production MVP in development; not approved for public launch.
+The website is hosted on GitHub Pages. The ChatGPT MCP integration is in development
+for private connection testing; public directory publishing is deferred.
 
 ## Run locally
 
@@ -44,13 +45,20 @@ python3 -m http.server 8080 --directory prototype-preview
 | `/sign-up`         | Create an account                                              |
 | `/forgot-password` | Request a recovery email                                       |
 | `/reset-password`  | Set a new password with a valid authenticated/recovery session |
+| `/oauth/consent`   | Sign in and review a ChatGPT account-connection request        |
+| `/connections`     | Authenticated management of connected apps                     |
+| `/privacy`         | Public journal/ChatGPT data-handling information               |
+| `/support`         | Public support contact information                             |
 
 Navigation uses React Router links, with active-page styling and browser back/forward
 support. An existing session restores the requested journal page after reload.
 A signed-out visitor opening a private URL is redirected to `/sign-in`; signing in
-then lands on My days. Auth refresh events do not move the user away from their page.
+then lands on My days. The integration handoff preserves a valid OAuth request or
+the fixed Connected apps destination through sign-in. Auth refresh events do not
+move the user away from their page.
 The sign-out route hides private content before waiting for the SDK and offers Retry
-if logout fails. Journal notes and auth credentials are never added to navigation URLs.
+if logout fails. Journal notes and passwords are not placed in navigation URLs;
+OAuth consent uses a bounded `authorization_id` parameter.
 
 Vite development and preview servers support these SPA URLs. The chosen production
 host must serve `index.html` for application routes such as `/notes` and `/trends`
@@ -62,15 +70,18 @@ app base URL, which routes valid recovery sessions to `/reset-password`.
 ## Verification
 
 ```sh
-npm run check        # Typecheck, lint, unit/integration tests, production build
+npm run check        # MCP build/Deno check, types, lint, tests, branding, ZIP tests, app build
 npx playwright install chromium
-npm run test:e2e     # Local demo + preserved baseline, six widths, keyboard and axe
+npm run test:e2e     # Local demo, synthetic auth/card flows, six widths, keyboard and axe
 npm run format:check
 npm run test:dates   # Date logic in four device timezones
 npm run test:db      # Disposable local PostgreSQL 16+ security checks
 ```
 
-Default browser tests use explicit demo data. The separately invoked live runner verifies hosted auth/journal/RLS with disposable accounts; real email delivery remains pending.
+Ordinary browser tests combine explicit demo data with synthetic production
+auth/consent/card fixtures; they do not establish hosted OAuth or real ChatGPT
+operation. The separately invoked live runner verifies hosted auth/journal/RLS
+with disposable accounts; real email delivery remains pending.
 See [the plan/audit](docs/DEVELOPMENT_PLAN.md) for progress and release blockers,
 [database setup](docs/SUPABASE.md) for migration/security verification and
 [verification evidence](docs/VERIFICATION.md) for exact current results.
@@ -82,7 +93,10 @@ See [the plan/audit](docs/DEVELOPMENT_PLAN.md) for progress and release blockers
 - `src/domain/journal.ts`: dates, validation, periods and descriptive analytics.
 - `src/data/`: Supabase client and bounded repositories; isolated in-memory demo.
 - `src/hooks/useToday.ts`: midnight/focus date refresh.
-- `supabase/migrations/`: versioned SQL; initial migration applied to the approved linked development project.
+- `supabase/migrations/`: versioned SQL; journal and delegated MCP permissions.
+- `mcp/`: server, journal tools, caller-scoped data access and confirmation card.
+- `supabase/functions/jus-mcp/`: Edge entrypoint and generated card bundle.
+- `plugin/`: future public submission templates; not needed for a private connection.
 - `prototype-preview/`: immutable visual/behavior reference.
 
 No private notes go to localStorage, telemetry, URLs or console logs in application
@@ -93,8 +107,10 @@ travelling. Server policies and the app use this timezone; historical entries st
 calendar dates. There is no timezone-change
 or offline-sync feature in this milestone.
 
-For the owner-approved linked development project only, `npm run test:live -- bcdpqqqrdxqrwtudepjm`
-creates and deletes disposable accounts and verifies real RLS, auth, recovery and journal flows.
+`npm run test:live -- PROJECT_REF` is a separately authorized remote-write tool
+that creates/deletes disposable accounts and verifies hosted RLS, auth, recovery
+and journal flows. Select an approved isolated staging target; do not treat earlier
+development approval as permission to run it against the now-live website project.
 It requires local Supabase CLI login/link and port 5173 to be free. Read the
 [remote-write and credential handling details](docs/SUPABASE.md) before running it.
 
@@ -196,3 +212,58 @@ After deployment, smoke-test sign-in, direct route reloads, sign-out, confirmati
 and password recovery at `https://poshgravy.com`. To roll back, revert the release
 commit on `main`; successful CI will deploy the revert automatically. Deployment
 was not run as part of preparing this configuration.
+
+## ChatGPT integration
+
+The jus. MCP integration source is implemented for Supabase Edge Functions, with a small
+confirmation card using MCP Apps. It supports requested entries and paginated
+notes, the existing three trend periods, and previews for individual creates,
+edits and deletions. Users approve each change in the card. The website adds
+`/oauth/consent`, `/connections`, `/privacy` and `/support`; the journal layout and
+main navigation are unchanged.
+
+The website uses `https://poshgravy.com`. The configured MCP deployment target is
+the project's default Supabase hostname:
+`https://bcdpqqqrdxqrwtudepjm.supabase.co/functions/v1/jus-mcp`.
+This target requires no custom-domain add-on or API DNS records. The endpoint's
+deployment and authenticated operation still need hosted verification.
+
+The current delivery target is a private custom MCP connection in ChatGPT;
+public directory publishing is deferred. Add the server URL through ChatGPT's
+custom MCP feature and configure the registered OAuth client there. Availability
+depends on the account and workspace permissions. Public submission ZIPs and
+MCP-host domain verification are future publication steps, rather than
+prerequisites for this private connection. The Supabase migration, OAuth setup,
+consent pages and authenticated hosted tests are still required. Private connection
+availability is controlled by ChatGPT; it is not automatic access for every jus.
+user. Each connected user signs in to jus. and consents to sharing requested data.
+
+The integration retrieves requested entries and notes, and calculates only This
+week, This month and Last 30 days trends. Older entries and notes remain available
+through date lookup and pagination. It does not implement automated note-theme or
+clinical analysis. Every create, edit and deletion requires a confirmation card.
+Actual rendering and confirmation inside ChatGPT still require hosted testing.
+
+```sh
+npm run mcp:build       # Build the confirmation card; no deployment
+npm run mcp:check       # Check the Edge entrypoint using Deno
+npm run test:plugin    # Check the future public ZIP packager
+```
+
+For a later public submission, `npm run plugin:draft` creates a local review ZIP
+under `.cache/`; `npm run plugin:package` enforces the public-release metadata
+checks. These are optional preparation commands and do not create a private
+ChatGPT connection. Do not set release approval flags to bypass their checks.
+
+The backend is not activated or deployed by these commands or by the Pages
+workflow. Publisher and support details are configured in `release.config.json`
+as `posh gravy` and `support@poshgravy.com`. Public privacy copy, terms URL and
+listing category still require review before any later public release. Do not
+submit the source templates as a release package. The public release packager
+keeps enforcing its publication prerequisites; `mcpDomainVerified` remains false
+until that verification succeeds.
+Keep backend configuration exclusively in the Edge Function environment;
+`supabase/functions/.env.example` documents the variable names.
+
+See [OpenAI's custom MCP setup guide](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+for the current ChatGPT connection flow.

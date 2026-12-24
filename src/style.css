@@ -45,3 +45,8 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 .nav-divider{border-top:1px solid var(--border);margin:14px 13px}
 
 a:focus-visible{outline:3px solid #3776b2;outline-offset:3px}
+
+.integration-permissions { padding-left: 1.3rem; margin: 20px 0; }
+.integration-permissions li { margin: 10px 0; }
+.integration-consent { display: flex; align-items: flex-start; gap: 12px; margin: 22px 0; line-height: 1.5; }
+.integration-consent input { margin-top: 5px; flex-shrink: 0; width: 20px; height: 20px; }
