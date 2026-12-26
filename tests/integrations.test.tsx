@@ -57,9 +57,19 @@ it("preserves only a bounded authorization ID or fixed connection destination, n
 const preview = {
   action: "delete" as const,
   day: "2026-12-22",
-  mood: "red",
+  mood: "red" as const,
   note: '<img src=x onerror="alert(1)">',
   timezone: "Europe/London",
+};
+const cardDefaults = {
+  identity: {
+    approvalId: "30000000-0000-4000-8000-000000000001",
+    action: "delete" as const,
+    day: "2026-12-22",
+    expiresAt: Date.now() + 600000,
+  },
+  getStatus: async () => ({ status: "not_found" as const, can_confirm: true }),
+  persist: async () => {},
 };
 it("requires an explicit card click, renders notes literally and prevents duplicate confirmation", async () => {
   let finish!: (v: { status: "saved" }) => void;
@@ -71,27 +81,45 @@ it("requires an explicit card click, renders notes literally and prevents duplic
     ),
     cancel = vi.fn();
   const { container } = render(
-    <ApprovalCard preview={preview} commit={commit} cancel={cancel} />,
+    <ApprovalCard
+      {...cardDefaults}
+      preview={preview}
+      commit={commit}
+      cancel={cancel}
+    />,
   );
   expect(commit).not.toHaveBeenCalled();
   expect(container.querySelector("img")).toBeNull();
   const button = screen.getByRole("button", { name: "Confirm deletion" });
+  await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
   fireEvent.click(button);
   expect(commit).toHaveBeenCalledTimes(1);
   finish({ status: "saved" });
   await waitFor(() =>
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Your change is saved",
+      "Your check-in was deleted.",
     ),
   );
   expect(cancel).not.toHaveBeenCalled();
-  expect(button).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Confirm deletion" })).toBeNull();
 });
 it("cancels through the card without saving and redacts backend failures", async () => {
   const commit = vi.fn().mockRejectedValue(new Error("Private token detail")),
     cancel = vi.fn().mockResolvedValue({ status: "cancelled" });
-  render(<ApprovalCard preview={preview} commit={commit} cancel={cancel} />);
+  render(
+    <ApprovalCard
+      {...cardDefaults}
+      preview={preview}
+      commit={commit}
+      cancel={cancel}
+    />,
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Confirm deletion" }),
+    ).toBeEnabled(),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
   expect(await screen.findByRole("alert")).not.toHaveTextContent(
     "Private token",

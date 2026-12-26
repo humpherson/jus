@@ -319,6 +319,27 @@ through date lookup and pagination. It does not implement automated note-theme o
 clinical analysis. Every create, edit and deletion requires a confirmation card.
 Actual rendering and confirmation inside ChatGPT still require hosted testing.
 
+Completed cards become compact Saved, Updated, Deleted or Cancelled receipts.
+The widget stores only a versioned approval ID, action, date, expiry and outcome
+in host-scoped UI state, preferring MCP view state and falling back to ChatGPT
+widget state. No approval ticket, token, mood or note is persisted there. Reopening
+can restore the receipt even when the host does not replay the original preview.
+
+The app-only `get_change_status` tool reads only the authenticated owner's receipt
+status. An optional approval ticket is verified normally before a pending card can
+become actionable. This lookup never confirms or cancels a change. Existing
+server receipts retain their 24-hour cleanup; an old card whose outcome cannot be
+recovered stays locked and requests a fresh preview. Surrounding chat text remains
+historical and is not rewritten by the widget.
+
+This feature adds `202612260001_mcp_receipt_status.sql`, granting backend-only
+SELECT on the existing receipt table without changing browser permissions or
+retention. Apply the migration before releasing the updated MCP function, run
+`npm run mcp:build`, then deploy `jus-mcp` after release approval. Refresh the
+private plugin's tool metadata if needed for the new app-only status tool, and
+verify reopening cards in real ChatGPT. Publishing GitHub Pages alone does not
+update the embedded card. Cached older widgets may need a host/plugin refresh.
+
 ```sh
 npm run mcp:build       # Build the confirmation card; no deployment
 npm run mcp:check       # Check the Edge entrypoint using Deno

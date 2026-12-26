@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   JournalError,
   type CommitResult,
+  type ChangeStatus,
   type Draft,
   type Identity,
   type JournalStore,
@@ -71,6 +72,29 @@ export class SupabaseJournalStore implements JournalStore {
     private backend: SupabaseClient,
     private identity: Identity,
   ) {}
+  async changeStatus(approvalId: string): Promise<ChangeStatus> {
+    // The replay table is backend-only. Always scope privileged reads to the
+    // authenticated owner; return no journal data or raw receipt contents.
+    const { data, error } = await this.backend
+      .from("mcp_replays")
+      .select("result")
+      .eq("user_id", this.identity.userId)
+      .eq("ticket_id", approvalId)
+      .maybeSingle();
+    if (error)
+      throw new JournalError(
+        "status_unavailable",
+        "The outcome could not be checked. Try again.",
+      );
+    if (!data) return { status: "not_found" };
+    const status = data.result?.status;
+    if (status !== "saved" && status !== "cancelled")
+      throw new JournalError(
+        "status_unavailable",
+        "The outcome could not be checked. Try again.",
+      );
+    return { status };
+  }
   async guard(bucket: "read" | "preview" | "confirm") {
     // Recheck the version as well as active status. Reconnecting invalidates old widgets.
     const { data: grant, error } = await this.user

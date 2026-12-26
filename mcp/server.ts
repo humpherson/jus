@@ -168,6 +168,8 @@ export function journalServer(
           structuredContent: { result: preview.summary },
           _meta: {
             approval_ticket: preview.ticket,
+            approval_id: preview.approvalId,
+            approval_expires_at: preview.expiresAt,
             ui: { resourceUri: widgetUri },
           },
         };
@@ -177,6 +179,24 @@ export function journalServer(
         });
       }
     },
+  );
+  server.registerTool(
+    "get_change_status",
+    {
+      description:
+        "Read the current user's outcome for one approval. Available to the card only; never changes the journal.",
+      inputSchema: z
+        .object({
+          approval_id: z.uuid(),
+          ticket: z.string().min(1).max(8192).optional(),
+        })
+        .strict(),
+      outputSchema,
+      annotations: read,
+      _meta: { securitySchemes, ui: { visibility: ["app"] } },
+    },
+    ({ approval_id, ticket }) =>
+      safe(() => service.changeStatus(approval_id, ticket)),
   );
   server.registerTool(
     "confirm_change",

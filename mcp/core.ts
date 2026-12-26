@@ -59,6 +59,10 @@ export type CommitResult = {
   day?: string;
   revision?: number | null;
 };
+export type ChangeStatus = {
+  status: "saved" | "cancelled" | "not_found";
+  can_confirm?: boolean;
+};
 export type Draft = {
   action: Change["action"];
   day: string;
@@ -69,6 +73,7 @@ export type Draft = {
 };
 export interface JournalStore {
   guard(bucket: "read" | "preview" | "confirm"): Promise<void>;
+  changeStatus(approvalId: string): Promise<ChangeStatus>;
   get(day: string): Promise<StoredEntry | null>;
   list(options: {
     before?: string;
@@ -111,7 +116,8 @@ export class ApprovalTickets {
   }
   async issue(identity: Identity, draft: Draft) {
     const issued = Math.floor(this.now() / 1000);
-    return new SignJWT({
+    const id = crypto.randomUUID();
+    const token = await new SignJWT({
       client_id: identity.clientId,
       version: identity.version,
       draft,
@@ -120,10 +126,15 @@ export class ApprovalTickets {
       .setIssuer(this.resource)
       .setAudience(this.resource)
       .setSubject(identity.userId)
-      .setJti(crypto.randomUUID())
+      .setJti(id)
       .setIssuedAt(issued)
       .setExpirationTime(issued + 600)
       .sign(this.key);
+    return {
+      token,
+      id,
+      expiresAt: new Date((issued + 600) * 1000).toISOString(),
+    };
   }
   async verify(token: string, identity: Identity) {
     try {
@@ -304,7 +315,7 @@ export class JournalService {
       revision: previous?.revision ?? null,
       created_at: previous?.created_at ?? null,
     };
-    const ticket = await this.tickets.issue(this.identity, draft);
+    const approval = await this.tickets.issue(this.identity, draft);
     return {
       summary: {
         action: change.action,
@@ -315,8 +326,31 @@ export class JournalService {
         expires_in_seconds: 600,
         status: "awaiting_confirmation",
       },
-      ticket,
+      ticket: approval.token,
+      approvalId: approval.id,
+      expiresAt: approval.expiresAt,
     };
+  }
+  async changeStatus(
+    approvalId: string,
+    token?: string,
+  ): Promise<ChangeStatus> {
+    z.uuid().parse(approvalId);
+    await this.store.guard("read");
+    const result = await this.store.changeStatus(approvalId);
+    if (result.status !== "not_found") return result;
+    // A missing receipt does not prove that a ticket is still usable after
+    // reconnection/account changes. Verify normally before enabling the card.
+    if (token) {
+      try {
+        const approval = await this.tickets.verify(token, this.identity);
+        if (approval.id === approvalId)
+          return { status: "not_found", can_confirm: true };
+      } catch {
+        /* A status read never bypasses ticket validity. */
+      }
+    }
+    return { status: "not_found", can_confirm: false };
   }
   async confirm(token: string) {
     await this.store.guard("confirm");

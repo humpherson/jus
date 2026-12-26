@@ -8,6 +8,7 @@ import {
   type JournalStore,
   type StoredEntry,
   type CommitResult,
+  type ChangeStatus,
 } from "../mcp/core";
 import { createMcpHandler } from "../mcp/server";
 import { loadMcpConfig, tokenVerifier, type McpConfig } from "../mcp/auth";
@@ -33,6 +34,9 @@ function fixture(entries: StoredEntry[] = []) {
     guard: vi.fn(async () => {
       if (!active) throw new JournalError("connection_required", "Reconnect.");
     }),
+    changeStatus: vi.fn(async (id): Promise<ChangeStatus> => ({
+      status: receipts.get(id)?.status ?? "not_found",
+    })),
     get: vi.fn(async (day) => entries.find((e) => e.day === day) ?? null),
     list: vi.fn(async (q) =>
       entries
@@ -374,7 +378,12 @@ it("serves OAuth discovery/challenges, limits requests, and keeps approval ticke
     params: {},
   });
   const list = await listed.json();
-  expect(list.result.tools).toHaveLength(8);
+  expect(list.result.tools).toHaveLength(9);
+  const statusTool = list.result.tools.find(
+    (t: { name: string }) => t.name === "get_change_status",
+  );
+  expect(statusTool._meta.ui.visibility).toEqual(["app"]);
+  expect(statusTool.annotations.readOnlyHint).toBe(true);
   const confirm = list.result.tools.find(
     (t: { name: string }) => t.name === "confirm_change",
   );
@@ -398,6 +407,14 @@ it("serves OAuth discovery/challenges, limits requests, and keeps approval ticke
     "awaiting_confirmation",
   );
   expect(response.result._meta.approval_ticket).toEqual(expect.any(String));
+  const approval = await fixture().tickets.verify(
+    response.result._meta.approval_ticket,
+    identity,
+  );
+  expect(response.result._meta.approval_id).toBe(approval.id);
+  expect(Date.parse(response.result._meta.approval_expires_at)).toBe(
+    approval.expires * 1000,
+  );
   expect(
     JSON.stringify(response.result.structuredContent) +
       JSON.stringify(response.result.content),
@@ -491,4 +508,107 @@ it("uses the caller token for bounded reads and uses backend privileges only for
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("reads retained approval outcomes without mutating and rejects revoked status reads", async () => {
+  const { service, store, revoke } = fixture();
+  const preview = await service.preview({
+    action: "create",
+    day: "2026-12-23",
+    mood: "green",
+  });
+  expect(await service.changeStatus(preview.approvalId)).toEqual({
+    status: "not_found",
+    can_confirm: false,
+  });
+  expect(
+    await service.changeStatus(preview.approvalId, preview.ticket),
+  ).toEqual({ status: "not_found", can_confirm: true });
+  expect(
+    await service.changeStatus(crypto.randomUUID(), preview.ticket),
+  ).toEqual({ status: "not_found", can_confirm: false });
+  await service.confirm(preview.ticket);
+  expect(await service.changeStatus(preview.approvalId)).toEqual({
+    status: "saved",
+  });
+  expect(store.commit).toHaveBeenCalledTimes(1);
+  expect(store.cancel).not.toHaveBeenCalled();
+  await expect(service.changeStatus("invalid")).rejects.toThrow();
+  revoke();
+  await expect(service.changeStatus(preview.approvalId)).rejects.toMatchObject({
+    code: "connection_required",
+  });
+});
+
+it("scopes backend receipt reads to the authenticated owner and returns only status", async () => {
+  const filters: Record<string, string> = {};
+  const foreignApproval = crypto.randomUUID();
+  const query = {
+    select: vi.fn(),
+    eq: vi.fn(),
+    maybeSingle: vi.fn(async () => ({
+      data:
+        filters.ticket_id === foreignApproval
+          ? null
+          : {
+              result: {
+                status: "saved",
+                day: "2026-12-23",
+                note: "Never return this",
+              },
+            },
+      error: null,
+    })),
+  };
+  query.select.mockReturnValue(query);
+  query.eq.mockImplementation((key: string, value: string) => {
+    filters[key] = value;
+    return query;
+  });
+  const from = vi.fn(() => query);
+  const store = new SupabaseJournalStore(
+    {} as never,
+    { from } as never,
+    identity,
+  );
+  expect(await store.changeStatus(crypto.randomUUID())).toEqual({
+    status: "saved",
+  });
+  expect(from).toHaveBeenCalledWith("mcp_replays");
+  expect(query.select).toHaveBeenCalledWith("result");
+  expect(filters.user_id).toBe(user);
+  expect(await store.changeStatus(foreignApproval)).toEqual({
+    status: "not_found",
+  });
+  query.maybeSingle.mockRejectedValueOnce(new Error("network"));
+  await expect(store.changeStatus(foreignApproval)).rejects.toThrow();
+});
+
+it("does not mark an old grant's pending card actionable after reconnecting", async () => {
+  const { service, store, tickets } = fixture();
+  const preview = await service.preview({
+    action: "create",
+    day: "2026-12-23",
+    mood: "green",
+  });
+  const reconnected = new JournalService(
+    { ...identity, version: crypto.randomUUID() },
+    store,
+    tickets,
+    () => instant,
+  );
+  expect(
+    await reconnected.changeStatus(preview.approvalId, preview.ticket),
+  ).toEqual({ status: "not_found", can_confirm: false });
+  const expired = new JournalService(
+    identity,
+    store,
+    new ApprovalTickets(key, resource, () => instant + 601000),
+    () => instant + 601000,
+  );
+  expect(
+    await expired.changeStatus(preview.approvalId, preview.ticket),
+  ).toEqual({ status: "not_found", can_confirm: false });
+  expect(store.commit).not.toHaveBeenCalled();
+  expect(store.cancel).not.toHaveBeenCalled();
 });
