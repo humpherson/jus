@@ -263,6 +263,11 @@ export function ApprovalCard({
           </div>
         </>
       )}
+      <p className="card-footer">
+        <a href={brand.siteUrl} target="_blank" rel="noopener noreferrer">
+          Open in web app
+        </a>
+      </p>
     </section>
   );
 }

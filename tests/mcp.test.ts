@@ -384,11 +384,29 @@ it("serves OAuth discovery/challenges, limits requests, and keeps approval ticke
   );
   expect(statusTool._meta.ui.visibility).toEqual(["app"]);
   expect(statusTool.annotations.readOnlyHint).toBe(true);
+  const trendsResponse = await post({
+    jsonrpc: "2.0",
+    id: 11,
+    method: "tools/call",
+    params: { name: "get_trends", arguments: { period: "This week" } },
+  });
+  expect(
+    (await trendsResponse.json()).result.structuredContent.result.mood_labels,
+  ).toEqual({
+    green: "Green - A good day",
+    amber: "Amber - An okay day",
+    red: "Red - A hard day",
+  });
+
   const previewTool = list.result.tools.find(
     (t: { name: string }) => t.name === "preview_change",
   );
-  expect(previewTool._meta.ui.resourceUri).toBe("ui://jus/confirm-v1.2.0.html");
-  for (const uri of ["ui://jus/confirm-v1.2.0.html", "ui://jus/confirm.html"]) {
+  expect(previewTool._meta.ui.resourceUri).toBe("ui://jus/confirm-v1.2.1.html");
+  for (const uri of [
+    "ui://jus/confirm-v1.2.1.html",
+    "ui://jus/confirm-v1.2.0.html",
+    "ui://jus/confirm.html",
+  ]) {
     const resourceResponse = await post({
       jsonrpc: "2.0",
       id: 10,

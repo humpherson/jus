@@ -203,6 +203,10 @@ for (const width of [320, 390, 1440]) {
     const card = await host(page);
     const confirm = card.getByRole("button", { name: "Save check-in" });
     await expect(confirm).toBeEnabled();
+    await expect(card.locator(".eyebrow")).toHaveCSS("margin-top", "0px");
+    await expect(
+      card.getByRole("link", { name: "Open in web app" }),
+    ).toHaveAttribute("href", "https://poshgravy.com/");
     expect(await mutations(page)).toEqual([]);
     await expect(card.locator("img")).toHaveCount(0);
     await expect(card.getByText("Tuesday 22nd December, 2026")).toBeVisible();

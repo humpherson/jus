@@ -13,7 +13,7 @@ import {
 } from "./state";
 import { receiptPersistence, type OpenAiHost } from "./persistence";
 
-const app = new App({ name: "jus. confirmation", version: "1.2.0" }, {});
+const app = new App({ name: "jus. confirmation", version: "1.2.1" }, {});
 const root = createRoot(document.getElementById("root")!);
 const openAI = () => (window as unknown as { openai?: OpenAiHost }).openai;
 const persistence = receiptPersistence(app, openAI);
