@@ -206,7 +206,7 @@ for (const width of [320, 390, 1440]) {
     await expect(card.locator(".eyebrow")).toHaveCSS("margin-top", "0px");
     await expect(
       card.getByRole("link", { name: "Open in web app" }),
-    ).toHaveAttribute("href", "https://poshgravy.com/");
+    ).toHaveCount(0);
     expect(await mutations(page)).toEqual([]);
     await expect(card.locator("img")).toHaveCount(0);
     await expect(card.getByText("Tuesday 22nd December, 2026")).toBeVisible();
@@ -220,6 +220,9 @@ for (const width of [320, 390, 1440]) {
       card.getByRole("heading", { name: "Saved", exact: true }),
     ).toBeVisible();
     await expect(card.getByRole("button")).toHaveCount(0);
+    await expect(
+      card.getByRole("link", { name: "Open in web app" }),
+    ).toHaveAttribute("href", "https://poshgravy.com/");
     await expect(card.getByText(/Amber - An okay day/)).toBeVisible();
     await expect
       .poll(() =>

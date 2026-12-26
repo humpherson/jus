@@ -324,9 +324,12 @@ okay day, Red - A hard day), with display instructions for ChatGPT-generated
 panels. Existing conversation text is unchanged.
 
 Completed cards become compact Saved, Updated, Deleted or Cancelled receipts.
+The Open in web app link appears only after a successful save/update, including
+restored receipts; it is absent from previews, cancellations and deletions.
+Receipt summaries precede the final saved/deleted confirmation sentence.
 The widget stores a versioned approval ID, action, date, expiry and outcome
 in host-scoped UI state, preferring MCP view state and falling back to ChatGPT
-widget state. Saved/updated receipts also retain the selected mood and note as a
+widget state. Saved/updated/deleted receipts also retain the selected mood and note as a
 display summary, as requested by the owner. No approval ticket or auth token is
 persisted there. Reopening can restore the receipt and summary even when the host
 does not replay the original preview. Older receipts without a summary remain valid;
@@ -346,7 +349,7 @@ retention. Apply the migration before releasing the updated MCP function, run
 private plugin's tool metadata if needed for the new app-only status tool, and
 verify reopening cards in real ChatGPT. Publishing GitHub Pages alone does not
 update the embedded card. The current widget resource is
-`ui://jus/confirm-v1.2.1.html`; bump its version in `mcp/server.ts` for subsequent
+`ui://jus/confirm-v1.2.2.html`; bump its version in `mcp/server.ts` for subsequent
 widget releases and keep older resource lookups available. Cached older widgets
 may need a host/plugin metadata refresh before new previews use the latest URI.
 

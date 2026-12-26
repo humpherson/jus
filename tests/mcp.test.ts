@@ -401,8 +401,9 @@ it("serves OAuth discovery/challenges, limits requests, and keeps approval ticke
   const previewTool = list.result.tools.find(
     (t: { name: string }) => t.name === "preview_change",
   );
-  expect(previewTool._meta.ui.resourceUri).toBe("ui://jus/confirm-v1.2.1.html");
+  expect(previewTool._meta.ui.resourceUri).toBe("ui://jus/confirm-v1.2.2.html");
   for (const uri of [
+    "ui://jus/confirm-v1.2.2.html",
     "ui://jus/confirm-v1.2.1.html",
     "ui://jus/confirm-v1.2.0.html",
     "ui://jus/confirm.html",

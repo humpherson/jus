@@ -64,7 +64,7 @@ export function makeReceipt(
     day: identity.day,
     expiresAt: identity.expiresAt,
     status,
-    ...(status === "saved" && identity.action !== "delete" && preview
+    ...(status === "saved" && preview
       ? { summary: { mood: preview.mood, note: preview.note } }
       : {}),
   };

@@ -17,7 +17,7 @@ import { scopedClient, loadIdentity, SupabaseJournalStore } from "./store.ts";
 import { tokenVerifier, type McpConfig } from "./auth.ts";
 
 // The resource URI is a host cache key. Bump it when releasing widget changes.
-const widgetUri = "ui://jus/confirm-v1.2.1.html";
+const widgetUri = "ui://jus/confirm-v1.2.2.html";
 const legacyWidgetUri = "ui://jus/confirm.html";
 const moodLabels = {
   green: "Green - A good day",
@@ -72,13 +72,14 @@ export function journalServer(
   // advertise the versioned resource, avoiding the old host cache entry.
   for (const uri of [
     widgetUri,
+    "ui://jus/confirm-v1.2.1.html",
     "ui://jus/confirm-v1.2.0.html",
     legacyWidgetUri,
   ]) {
     server.registerResource(
       uri === widgetUri
         ? "confirmation"
-        : `confirmation-${uri === legacyWidgetUri ? "legacy" : "v1.2.0"}`,
+        : `confirmation-${uri === legacyWidgetUri ? "legacy" : uri.split("confirm-")[1].replace(".html", "")}`,
       uri,
       { mimeType: "text/html;profile=mcp-app" },
       async () => ({

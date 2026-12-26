@@ -179,13 +179,6 @@ export function ApprovalCard({
           <p className="receipt-date">
             <time dateTime={identity.day}>{displayDay(identity.day)}</time>
           </p>
-          <p>
-            {phase === "cancelled"
-              ? "No journal change was made by this preview."
-              : identity.action === "delete"
-                ? "Your check-in was deleted."
-                : "Your check-in was saved."}
-          </p>
           {phase === "saved" && terminal.current?.summary && (
             <p className="receipt-summary note">
               <Mood mood={terminal.current.summary.mood} />
@@ -194,6 +187,13 @@ export function ApprovalCard({
                 : ""}
             </p>
           )}
+          <p>
+            {phase === "cancelled"
+              ? "No journal change was made by this preview."
+              : identity.action === "delete"
+                ? "Your check-in was deleted."
+                : "Your check-in was saved."}
+          </p>
         </div>
       ) : locked ? (
         <div className="locked" role="status">
@@ -263,11 +263,13 @@ export function ApprovalCard({
           </div>
         </>
       )}
-      <p className="card-footer">
-        <a href={brand.siteUrl} target="_blank" rel="noopener noreferrer">
-          Open in web app
-        </a>
-      </p>
+      {phase === "saved" && identity.action !== "delete" && (
+        <p className="card-footer">
+          <a href={brand.siteUrl} target="_blank" rel="noopener noreferrer">
+            Open in web app
+          </a>
+        </p>
+      )}
     </section>
   );
 }

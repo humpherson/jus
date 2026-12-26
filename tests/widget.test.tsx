@@ -51,9 +51,28 @@ for (const [action, title] of [
     expect(confirm).toBeDisabled();
     await waitFor(() => expect(confirm).toBeEnabled());
     expect(props.commit).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Open in web app" })).toBeNull();
     fireEvent.click(confirm);
     expect(await screen.findByRole("heading", { name: title })).toBeVisible();
     expect(screen.queryByRole("button")).toBeNull();
+    const summary = screen.getByText(/Green - A good day/).closest("p")!;
+    const message = screen.getByText(
+      action === "delete"
+        ? "Your check-in was deleted."
+        : "Your check-in was saved.",
+    );
+    expect(
+      summary.compareDocumentPosition(message) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    if (action === "delete")
+      expect(
+        screen.queryByRole("link", { name: "Open in web app" }),
+      ).toBeNull();
+    else
+      expect(
+        screen.getByRole("link", { name: "Open in web app" }),
+      ).toHaveAttribute("href", "https://poshgravy.com/");
     if (action !== "delete") {
       expect(screen.getByRole("status")).toHaveTextContent("Private fixture");
       expect(screen.getByText("Your check-in was saved.")).toBeVisible();
@@ -88,6 +107,7 @@ it("recovers a retained cancellation when host UI state is absent", async () => 
     await screen.findByRole("heading", { name: "Cancelled" }),
   ).toBeVisible();
   expect(props.cancel).not.toHaveBeenCalled();
+  expect(screen.queryByRole("link", { name: "Open in web app" })).toBeNull();
 });
 it("uses the actual server outcome when Cancel encounters an already-saved receipt", async () => {
   const props = setup("delete");
