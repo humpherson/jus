@@ -89,6 +89,11 @@ Settings for signed-in users, or back to jus. for public visitors. Signed-in bra
 marks link to My days; signed-out and demo branding remain unchanged.
 Connections shares the content-card typography and spacing, with a separate
 connected-app panel and an outlined Disconnect action.
+Disconnect revokes journal access and requests Supabase OAuth grant revocation.
+ChatGPT manages its own saved account entries; if an entry remains listed, remove
+it in ChatGPT's plugin settings. The disconnected view explains this and links to
+the plugin page. If OAuth revocation fails after journal access is disabled, the
+page reports that partial result and retries only the remaining revocation.
 The connection-consent screen uses the same content-card layout with visible
 permission bullets, an explicit consent checkbox and matching Allow/Deny actions.
 Its Back button returns to the previous browser entry (including ChatGPT), falling

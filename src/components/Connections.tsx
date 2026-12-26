@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ArrowLeft, Unplug, RotateCw } from "lucide-react";
+import { ArrowLeft, ExternalLink, Unplug, RotateCw } from "lucide-react";
 import { Brand } from "./visuals";
+import release from "../../release.config.json";
 
 type Connection = { client_id: string; active: boolean; connected_at: string };
 export function Connections({ client }: { client: SupabaseClient }) {
@@ -10,6 +11,8 @@ export function Connections({ client }: { client: SupabaseClient }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [pendingRevocation, setPendingRevocation] = useState<string>();
+  const submitting = useRef(false);
   useEffect(() => {
     let active = true;
     client
@@ -31,8 +34,21 @@ export function Connections({ client }: { client: SupabaseClient }) {
       active = false;
     };
   }, [client, retry]);
+  async function revokePermission(id: string) {
+    try {
+      const revoked = await client.auth.oauth.revokeGrant({ clientId: id });
+      if (revoked.error) throw new Error();
+      setPendingRevocation(undefined);
+    } catch {
+      setPendingRevocation(id);
+      setError(
+        "Journal access is disconnected, but the sign-in permission could not be revoked. Retry below, or disconnect this account in ChatGPT.",
+      );
+    }
+  }
   async function disconnect(id: string) {
-    if (busy) return;
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError("");
     try {
@@ -40,14 +56,23 @@ export function Connections({ client }: { client: SupabaseClient }) {
       if (result.error) throw new Error();
       setConnections((previous) => previous?.filter((c) => c.client_id !== id));
       // Database access is already revoked even if Auth is temporarily offline.
-      const revoked = await client.auth.oauth.revokeGrant({ clientId: id });
-      if (revoked.error)
-        setError(
-          "Journal access is disconnected. OAuth grant removal could not finish; disconnect the plugin in ChatGPT too.",
-        );
+      await revokePermission(id);
     } catch {
       setError("Disconnection could not be confirmed. Try again.");
     } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+  async function retryRevocation() {
+    if (!pendingRevocation || submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await revokePermission(pendingRevocation);
+    } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -74,7 +99,27 @@ export function Connections({ client }: { client: SupabaseClient }) {
             </p>
           )}
           {!connections && !error && <p role="status">Loading connections…</p>}
-          {connections?.length === 0 && <p>No apps are connected.</p>}
+          {connections?.length === 0 && (
+            <div className="connection-item" role="status">
+              <p>No apps have access to your journal.</p>
+              <p className="secondary">
+                If this account still appears in ChatGPT, remove it from
+                ChatGPT’s plugin settings too. Disconnecting here does not
+                remove that saved entry or past conversations.
+              </p>
+              {release.chatgptPluginUrl && (
+                <a
+                  className="info-contact"
+                  href={release.chatgptPluginUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ExternalLink size={20} aria-hidden="true" />
+                  Open jus. in ChatGPT
+                </a>
+              )}
+            </div>
+          )}
           {connections?.map((c) => (
             <section
               key={c.client_id}
@@ -99,10 +144,14 @@ export function Connections({ client }: { client: SupabaseClient }) {
             <button
               className="info-button"
               disabled={busy}
-              onClick={() => setRetry((x) => x + 1)}
+              onClick={() =>
+                pendingRevocation
+                  ? void retryRevocation()
+                  : setRetry((x) => x + 1)
+              }
             >
               <RotateCw size={20} aria-hidden="true" />
-              Retry
+              {pendingRevocation ? "Retry revocation" : "Retry"}
             </button>
           )}
         </div>

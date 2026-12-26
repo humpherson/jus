@@ -9,7 +9,12 @@ const userId = "00000000-0000-4000-8000-000000000001";
 const callback = "https://chatgpt.com/jus-test-callback";
 
 async function mockAccount(page: Page, alreadyApproved = false) {
-  const calls: { path: string; body: unknown }[] = [];
+  const calls: {
+    path: string;
+    body: unknown;
+    method: string;
+    clientId: string | null;
+  }[] = [];
   const user = {
     id: userId,
     aud: "authenticated",
@@ -26,7 +31,12 @@ async function mockAccount(page: Page, alreadyApproved = false) {
   await page.route(`${e2eEnvironment.VITE_SUPABASE_URL}/**`, async (route) => {
     const path = new URL(route.request().url()).pathname;
     const raw = route.request().postData();
-    calls.push({ path, body: raw ? JSON.parse(raw) : null });
+    calls.push({
+      path,
+      body: raw ? JSON.parse(raw) : null,
+      method: route.request().method(),
+      clientId: new URL(route.request().url()).searchParams.get("client_id"),
+    });
     let data: unknown;
     if (path === "/auth/v1/token")
       data = {
@@ -214,10 +224,40 @@ for (const width of [320, 390, 1440]) {
       fullPage: true,
     });
     await disconnect.click();
-    await expect(page.getByText("No apps are connected.")).toBeVisible();
+    await expect(
+      page.getByText("No apps have access to your journal."),
+    ).toBeVisible();
     expect(calls.find((c) => c.path.endsWith("/mcp_disconnect"))?.body).toEqual(
       { p_client_id: clientId },
     );
+    await expect(
+      page.getByText(/If this account still appears in ChatGPT/),
+    ).toBeVisible();
+    const openChatGPT = page.getByRole("link", {
+      name: "Open jus. in ChatGPT",
+    });
+    await expect(openChatGPT).toHaveAttribute("target", "_blank");
+    await expect(openChatGPT).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(openChatGPT).toHaveAttribute(
+      "href",
+      "https://chatgpt.com/plugins/plugin_asdk_app_6b2ccb9251648191b3274ff312c42e96",
+    );
+    await expect
+      .poll(
+        () => calls.find((c) => c.path.endsWith("/user/oauth/grants"))?.method,
+      )
+      .toBe("DELETE");
+    expect(
+      calls.find((c) => c.path.endsWith("/user/oauth/grants"))?.clientId,
+    ).toBe(clientId);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(
+      (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id),
+    ).toEqual([]);
+    await page.screenshot({
+      path: `test-results/disconnected-${width}.png`,
+      fullPage: true,
+    });
     await expect(disconnect).toHaveCount(0);
     await back.click();
     await expect(page).toHaveURL(/\/settings$/);
