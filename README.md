@@ -35,20 +35,24 @@ python3 -m http.server 8080 --directory prototype-preview
 
 ## Page URLs and authentication
 
-| URL                | Page or action                                                 |
-| ------------------ | -------------------------------------------------------------- |
-| `/`                | My days; the landing page after a fresh sign-in                |
-| `/trends`          | Trends                                                         |
-| `/notes`           | Notes                                                          |
-| `/sign-out`        | Clears the session, then replaces the URL with `/sign-in`      |
-| `/sign-in`         | Sign in                                                        |
-| `/sign-up`         | Create an account                                              |
-| `/forgot-password` | Request a recovery email                                       |
-| `/reset-password`  | Set a new password with a valid authenticated/recovery session |
-| `/oauth/consent`   | Sign in and review a ChatGPT account-connection request        |
-| `/connections`     | Authenticated management of connected apps                     |
-| `/privacy`         | Public journal/ChatGPT data-handling information               |
-| `/support`         | Public support contact information                             |
+| URL                        | Page or action                                                  |
+| -------------------------- | --------------------------------------------------------------- |
+| `/`                        | My days; the landing page after a fresh sign-in                 |
+| `/trends`                  | Trends                                                          |
+| `/notes`                   | Notes                                                           |
+| `/sign-out`                | Clears the session, then replaces the URL with `/sign-in`       |
+| `/sign-in`                 | Sign in                                                         |
+| `/sign-up`                 | Create an account                                               |
+| `/forgot-password`         | Request a recovery email                                        |
+| `/reset-password`          | Set a new password with a valid authenticated/recovery session  |
+| `/oauth/consent`           | Sign in and review a ChatGPT account-connection request         |
+| `/connections`             | Authenticated management of connected apps                      |
+| `/privacy`                 | Public journal/ChatGPT data-handling information                |
+| `/support`                 | Public support contact information                              |
+| `/terms`                   | Public service terms                                            |
+| `/settings`                | Account details, connections, journal downloads and information |
+| `/settings/password`       | Reauthenticate and change password                              |
+| `/settings/delete-account` | Account deletion confirmation, when enabled                     |
 
 Navigation uses React Router links, with active-page styling and browser back/forward
 support. An existing session restores the requested journal page after reload.
@@ -56,6 +60,10 @@ A signed-out visitor opening a private URL is redirected to `/sign-in`; signing 
 then lands on My days. The integration handoff preserves a valid OAuth request or
 the fixed Connected apps destination through sign-in. Auth refresh events do not
 move the user away from their page.
+Settings and its two fixed account-control destinations are also preserved through
+sign-in. On mobile, the header gear opens Settings while the three journal tabs
+remain unchanged. Desktop keeps both Settings and Sign out; Settings includes
+Sign out too. Email and the stable journal timezone are read-only.
 The sign-out route hides private content before waiting for the SDK and offers Retry
 if logout fails. Journal notes and passwords are not placed in navigation URLs;
 OAuth consent uses a bounded `authorization_id` parameter.
@@ -66,6 +74,68 @@ while preserving the requested URL and serving static assets normally. Verify th
 rewrite behavior during staging; no hosting or Supabase auth settings are changed
 by this routing update. Confirmation/recovery callbacks still return to the configured
 app base URL, which routes valid recovery sessions to `/reset-password`.
+
+## Settings and policy review
+
+Settings uses the same desktop sidebar and mobile navigation as the journal.
+Account, Connections, Download journal, Information and account actions appear in
+separate cards. Larger screens use two columns; smaller screens stack the cards.
+Navigation rows have icons and chevrons, downloads use a filled blue button, and
+sign-out/deletion have separate outlined actions. Password and deletion forms
+retain the app navigation and return links to Settings.
+
+Connections, Privacy, Terms and Support use a single return button above their card: back to
+Settings for signed-in users, or back to jus. for public visitors. Signed-in brand
+marks link to My days; signed-out and demo branding remain unchanged.
+Connections shares the content-card typography and spacing, with a separate
+connected-app panel and an outlined Disconnect action.
+The connection-consent screen uses the same content-card layout with visible
+permission bullets, an explicit consent checkbox and matching Allow/Deny actions.
+Its Back button returns to the previous browser entry (including ChatGPT), falling
+back to Settings when there is no previous entry; Back does not submit a decision.
+
+The Connections card checks the signed-in account's active connection. It shows
+only Connections when connected, or only Connect to ChatGPT when disconnected.
+Status refreshes on returning to the tab; a failed check offers Retry rather than
+assuming a connection state. Connect opens the private jus. plugin page using
+`chatgptPluginUrl` in `release.config.json`. The shortcut opens a new tab and sends
+no journal or account data. Users still need private preview access and must
+approve the connection in ChatGPT. Update this public page URL if the plugin is
+replaced; this setting does not publish the plugin or configure OAuth.
+
+Download journal offers JSON and CSV for the complete account history, including
+notes and days without notes. Files are generated in memory. CSV neutralises
+spreadsheet-formula prefixes; JSON preserves exact note text and includes the
+journal timezone and export timestamp. Keep downloaded files private.
+
+Change password requires the current password and matching new passwords. After
+a successful change, sign in again. Existing access tokens can remain valid until
+expiry even after refresh sessions are signed out.
+
+Self-service account deletion is disabled by default. The separate `delete-account`
+Supabase Edge Function must be deployed and verified with an approved disposable
+account before setting `VITE_ACCOUNT_DELETION_ENABLED=true` in a release build.
+GitHub Pages accepts the same repository variable. The frontend flag does not
+configure or deploy the backend. `npm run account:check` checks its Deno entrypoint.
+Deploy only this function with the installed Supabase CLI 3.x:
+`npx supabase functions deploy delete-account --remote=<project-ref> --no-verify-jwt`.
+It validates the signed-in caller and current password inside the handler. Its
+runtime needs `JUS_SITE_URL` set to the website origin and the standard
+Supabase-provided environment variables. Keep privileged keys out of Pages/Vite.
+After hosted verification, set the GitHub Actions repository variable
+`VITE_ACCOUNT_DELETION_ENABLED` to `true` and rebuild/redeploy the site. Leaving
+the variable unset or `false` keeps deletion unavailable while other Settings
+features work. The Pages workflow does not deploy Supabase functions.
+The form requires the current password and typing `DELETE`; confirmed deletion
+removes the account and its active account-owned data. It does not erase downloaded
+files, existing ChatGPT conversations or immediately purge provider backups/logs.
+
+Privacy, Terms and Support use the same concise content-card layout in development
+and production. They contain practical service/data information and a support
+contact, without draft notices or a publisher footer. The former
+`VITE_POLICY_DRAFTS` setting is no longer used. Public-plugin submission remains
+independently gated in `release.config.json`; shorter copy does not establish
+legal compliance or alter those release gates.
 
 ## Verification
 
@@ -257,7 +327,7 @@ ChatGPT connection. Do not set release approval flags to bypass their checks.
 
 The backend is not activated or deployed by these commands or by the Pages
 workflow. Publisher and support details are configured in `release.config.json`
-as `posh gravy` and `support@poshgravy.com`. Public privacy copy, terms URL and
+as `posh gravy` and [support@poshgravy.com](mailto:support@poshgravy.com). Public privacy copy, terms URL and
 listing category still require review before any later public release. Do not
 submit the source templates as a release package. The public release packager
 keeps enforcing its publication prerequisites; `mcpDomainVerified` remains false

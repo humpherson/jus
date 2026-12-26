@@ -19,6 +19,7 @@
     "tests",
     "*.ts",
     "mcp/**/*.ts",
-    "mcp/**/*.tsx"
+    "mcp/**/*.tsx",
+    "account/**/*.ts"
   ]
 }

@@ -12,8 +12,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "lint": "eslint .",
-    "format": "prettier --write --no-error-on-unmatched-pattern src mcp tests docs scripts plugin supabase/functions/*.json supabase/functions/jus-mcp/index.ts supabase/functions/jus-mcp/deno.json *.json *.ts *.js index.html README.md",
-    "format:check": "prettier --check --no-error-on-unmatched-pattern src mcp tests docs scripts plugin supabase/functions/*.json supabase/functions/jus-mcp/index.ts supabase/functions/jus-mcp/deno.json *.json *.ts *.js index.html README.md",
+    "format": "prettier --write --no-error-on-unmatched-pattern src mcp account tests docs scripts plugin supabase/functions/*.json supabase/functions/*/index.ts supabase/functions/*/deno.json *.json *.ts *.js index.html README.md",
+    "format:check": "prettier --check --no-error-on-unmatched-pattern src mcp account tests docs scripts plugin supabase/functions/*.json supabase/functions/*/index.ts supabase/functions/*/deno.json *.json *.ts *.js index.html README.md",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run mcp:build && node scripts/build-e2e.mjs && playwright test",
@@ -30,7 +30,8 @@
     "mcp:build": "node scripts/build-mcp.mjs",
     "plugin:package": "node scripts/package-plugin.mjs",
     "plugin:draft": "node scripts/package-plugin.mjs --draft",
-    "mcp:check": "deno check --config supabase/functions/jus-mcp/deno.json --node-modules-dir=manual supabase/functions/jus-mcp/index.ts",
+    "mcp:check": "deno check --config supabase/functions/jus-mcp/deno.json --node-modules-dir=manual supabase/functions/jus-mcp/index.ts && npm run account:check",
+    "account:check": "deno check --config supabase/functions/delete-account/deno.json --node-modules-dir=manual supabase/functions/delete-account/index.ts",
     "test:plugin": "node --test tests/plugin.test.mjs"
   },
   "dependencies": {

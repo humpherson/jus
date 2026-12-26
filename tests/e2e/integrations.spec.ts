@@ -107,8 +107,26 @@ for (const width of [320, 390, 1440]) {
     ).toBeVisible();
     const allow = page.getByRole("button", { name: "Allow connection" });
     await expect(allow).toBeDisabled();
+    const back = page.getByRole("button", { name: "Back", exact: true });
+    await expect(back).toBeVisible();
+    expect(await back.evaluate((node) => node.closest(".card") === null)).toBe(
+      true,
+    );
+    const permissions = page.getByRole("list");
+    await expect(permissions.getByRole("listitem")).toHaveCount(3);
+    expect(
+      await permissions.evaluate(
+        (node) => getComputedStyle(node).listStyleType,
+      ),
+    ).toBe("disc");
     await page.getByRole("checkbox").check();
     await expect(allow).toBeEnabled();
+    const deny = page.getByRole("button", { name: "Deny connection" });
+    const allowBox = (await allow.boundingBox())!,
+      denyBox = (await deny.boundingBox())!;
+    expect(allowBox.height).toBeGreaterThanOrEqual(48);
+    expect(Math.abs(allowBox.height - denyBox.height)).toBeLessThan(1);
+    expect(Math.abs(allowBox.width - denyBox.width)).toBeLessThan(1);
     expect(
       calls.some(
         (c) => c.path.endsWith("/mcp_connect") || c.path.endsWith("/consent"),
@@ -153,20 +171,58 @@ test("an existing OAuth grant still requires fresh journal consent before reconn
   expect(calls.filter((c) => c.path.endsWith("/mcp_connect"))).toHaveLength(1);
 });
 
-test("a signed-in account can disconnect through the dedicated page", async ({
-  page,
-}) => {
-  const calls = await mockAccount(page);
-  await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto(`${origin}/connections/`);
-  await expect(page).toHaveURL(/\/sign-in\?return_to=connections$/);
-  await signIn(page);
-  await page.getByRole("button", { name: "Disconnect ChatGPT" }).click();
-  await expect(page.getByText("No apps are connected.")).toBeVisible();
-  expect(calls.find((c) => c.path.endsWith("/mcp_disconnect"))?.body).toEqual({
-    p_client_id: clientId,
+for (const width of [320, 390, 1440]) {
+  test(`Connections uses the content-page layout and can disconnect at ${width}px`, async ({
+    page,
+  }) => {
+    const calls = await mockAccount(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${origin}/connections/`);
+    await expect(page).toHaveURL(/\/sign-in\?return_to=connections$/);
+    await signIn(page);
+    await expect(
+      page.getByRole("heading", { name: "Connections", level: 1 }),
+    ).toBeVisible();
+    const back = page.getByRole("link", { name: "Back to Settings" });
+    await expect(back).toHaveAttribute("href", "/settings");
+    expect(await back.evaluate((node) => node.closest(".card") === null)).toBe(
+      true,
+    );
+    await expect(page.locator(".info-card .brand")).toHaveAttribute(
+      "href",
+      "/",
+    );
+    await expect(
+      page
+        .locator(".info-card")
+        .getByRole("link", { name: "Privacy", exact: true }),
+    ).toHaveCount(0);
+    const connection = page.getByRole("region", { name: "jus. for ChatGPT" });
+    await expect(connection.getByText("Connected 20/12/2026")).toBeVisible();
+    const disconnect = page.getByRole("button", { name: "Disconnect ChatGPT" });
+    expect((await disconnect.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    expect(
+      (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id),
+    ).toEqual([]);
+    await page.screenshot({
+      path: `test-results/connections-${width}.png`,
+      fullPage: true,
+    });
+    await disconnect.click();
+    await expect(page.getByText("No apps are connected.")).toBeVisible();
+    expect(calls.find((c) => c.path.endsWith("/mcp_disconnect"))?.body).toEqual(
+      { p_client_id: clientId },
+    );
+    await expect(disconnect).toHaveCount(0);
+    await back.click();
+    await expect(page).toHaveURL(/\/settings$/);
   });
-});
+}
 
 test("public privacy and support pages load without a session", async ({
   page,
@@ -174,7 +230,7 @@ test("public privacy and support pages load without a session", async ({
   for (const path of ["privacy", "support"]) {
     await page.goto(`${origin}/${path}/`);
     await expect(page.locator("main h1")).toBeVisible();
-    await expect(page.getByRole("note")).toContainText("not yet enabled");
+    await expect(page.getByRole("note")).toHaveCount(0);
     expect(
       (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id),
     ).toEqual([]);
@@ -297,5 +353,30 @@ for (const width of [320, 390, 1440]) {
     ).toMatchObject([
       { name: "confirm_change", arguments: { ticket: "fixture-ticket" } },
     ]);
+  });
+}
+
+for (const previous of [`${origin}/settings`, `${callback}?from=back`]) {
+  test(`consent Back returns to ${new URL(previous).pathname} without approving or denying`, async ({
+    page,
+  }) => {
+    const calls = await mockAccount(page);
+    await page.goto(`${origin}/sign-in?return_to=connections`);
+    await signIn(page);
+    await expect(
+      page.getByRole("heading", { name: "Connections", exact: true }),
+    ).toBeVisible();
+    await page.goto(previous);
+    await page.goto(`${origin}/oauth/consent?authorization_id=browser-fixture`);
+    await expect(
+      page.getByRole("button", { name: "Allow connection" }),
+    ).toBeDisabled();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(previous);
+    expect(
+      calls.some(
+        (c) => c.path.endsWith("/mcp_connect") || c.path.endsWith("/consent"),
+      ),
+    ).toBe(false);
   });
 }

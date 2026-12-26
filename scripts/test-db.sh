@@ -12,4 +12,5 @@ psql -X -h 127.0.0.1 -p "$task_db_port" -U postgres -v ON_ERROR_STOP=1 -f supaba
 psql -X -h 127.0.0.1 -p "$task_db_port" -U postgres -v ON_ERROR_STOP=1 -f supabase/migrations/202612230001_mcp.sql >/dev/null
 psql -X -h 127.0.0.1 -p "$task_db_port" -U postgres -v ON_ERROR_STOP=1 -f tests/database/security.sql >/dev/null
 psql -X -h 127.0.0.1 -p "$task_db_port" -U postgres -v ON_ERROR_STOP=1 -f tests/database/mcp.sql >/dev/null
+psql -X -h 127.0.0.1 -p "$task_db_port" -U postgres -v ON_ERROR_STOP=1 -f tests/database/account.sql >/dev/null
 printf 'PASS: local PostgreSQL migration, owner RLS, grants, constraints, concurrency and cascade.\n'

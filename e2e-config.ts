@@ -3,4 +3,5 @@
 export const e2eEnvironment = {
   VITE_SUPABASE_URL: "https://security-test.supabase.co",
   VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_browser_test_only",
+  VITE_ACCOUNT_DELETION_ENABLED: "true",
 };

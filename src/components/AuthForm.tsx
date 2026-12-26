@@ -10,10 +10,12 @@ export function AuthForm({
   client,
   recovery = false,
   recovered,
+  initialNotice = "",
 }: {
   client: SupabaseClient;
   recovery?: boolean;
   recovered: () => void;
+  initialNotice?: string;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -28,7 +30,7 @@ export function AuthForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(initialNotice);
   const [error, setError] = useState("");
   const pending = useRef(false);
   const titles = {
@@ -102,7 +104,7 @@ export function AuthForm({
   return (
     <main className="auth-page" tabIndex={-1}>
       <section className="card auth-card">
-        <Brand />
+        <Brand homeLink={recovery} />
         <p className="secondary mb-6">{brand.tagline}</p>
         <h1 className="text-3xl font-bold tracking-tight">{titles[mode]}</h1>
         <p className="secondary">A private place for your days, in colour.</p>

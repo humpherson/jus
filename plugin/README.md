@@ -25,7 +25,7 @@ advice or wellbeing monitoring.
 
 Public publishing is deferred. Configure the private connection using the server
 URL and a pre-registered confidential OAuth client. Publisher is `posh gravy`;
-support contact is `support@poshgravy.com`. See the
+support contact is [support@poshgravy.com](mailto:support@poshgravy.com). See the
 [current ChatGPT connection guide](https://developers.openai.com/api/docs/guides/custom-mcp-server).
 
 `npm run plugin:draft` creates a review ZIP. `npm run plugin:package` requires the

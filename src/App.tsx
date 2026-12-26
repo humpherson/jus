@@ -20,6 +20,8 @@ import { authQuery, integrationReturn } from "./integrations";
 import { OAuthConsent } from "./components/OAuthConsent";
 import { Connections } from "./components/Connections";
 import { PublicInfo } from "./components/PublicInfo";
+import { Settings } from "./components/Settings";
+import type { AccountCompletion } from "./data/account";
 const client = configuredClient();
 
 export function App() {
@@ -27,8 +29,18 @@ export function App() {
     <>
       <RouteEffects />
       <Routes>
-        <Route path="/privacy" element={<PublicInfo page="privacy" />} />
-        <Route path="/support" element={<PublicInfo page="support" />} />
+        <Route
+          path="/privacy"
+          element={<PublicInfo page="privacy" client={client} />}
+        />
+        <Route
+          path="/support"
+          element={<PublicInfo page="support" client={client} />}
+        />
+        <Route
+          path="/terms"
+          element={<PublicInfo page="terms" client={client} />}
+        />
         <Route
           path="*"
           element={
@@ -120,6 +132,7 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
   const [settingsError, setSettingsError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [exiting, setExiting] = useState(false);
+  const [accountNotice, setAccountNotice] = useState("");
   const signingOut = useRef(false);
   const previousUser = useRef<string | null>(null);
   const sessionReady = useRef(false);
@@ -136,7 +149,10 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
         session &&
         previousUser.current !== session.user.id;
       if (event === "INITIAL_SESSION") sessionReady.current = true;
-      if (event === "SIGNED_IN") signingOut.current = false;
+      if (event === "SIGNED_IN") {
+        signingOut.current = false;
+        setAccountNotice("");
+      }
       previousUser.current = session?.user.id ?? null;
       setAuth((previous) => ({
         session,
@@ -218,6 +234,22 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
     logoutRequest.current = request;
     return request;
   }, [client]);
+  const finishAccountSession = useCallback(
+    async (reason: AccountCompletion) => {
+      // A late account-operation result must never sign out a different account.
+      if (!userId || previousUser.current !== userId) return false;
+      setAccountNotice(
+        reason === "account-deleted"
+          ? "Your account and active journal data have been deleted."
+          : "Your password has changed. Sign in with your new password.",
+      );
+      const success = await signOut();
+      if (success && previousUser.current === null)
+        navigateRef.current("/sign-in", { replace: true });
+      return success;
+    },
+    [userId, signOut],
+  );
   if (!auth)
     return (
       <main className="auth-page" tabIndex={-1}>
@@ -250,7 +282,12 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
             key={path}
             path={path}
             element={
-              <AuthForm key={path} client={client} recovered={() => {}} />
+              <AuthForm
+                key={path}
+                client={client}
+                initialNotice={path === "/sign-in" ? accountNotice : ""}
+                recovered={() => {}}
+              />
             }
           />
         ))}
@@ -265,6 +302,15 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
           element={<Navigate to="/sign-in?return_to=connections" replace />}
         />
         <Route
+          path="/settings/*"
+          element={
+            <Navigate
+              to={`/sign-in${authQuery(`?return_to=${pathname}`)}`}
+              replace
+            />
+          }
+        />
+        <Route
           path="/reset-password"
           element={<Navigate to="/forgot-password" replace />}
         />
@@ -275,11 +321,26 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
     return <OAuthConsent key={identity} client={client} />;
   if (pathname === "/connections")
     return <Connections key={identity} client={client} />;
+  if (
+    ["/settings", "/settings/password", "/settings/delete-account"].includes(
+      pathname,
+    )
+  )
+    return (
+      <Settings
+        key={identity}
+        client={client}
+        user={auth.session.user}
+        timezone={timezone}
+        timezoneError={settingsError}
+        finishSession={finishAccountSession}
+      />
+    );
   if (!repository)
     return (
       <main className="auth-page" tabIndex={-1}>
         <section className="card auth-card">
-          <Brand />
+          <Brand homeLink />
           {settingsError ? (
             <>
               <h1 className="text-2xl mt-6">Your journal isn’t ready yet.</h1>

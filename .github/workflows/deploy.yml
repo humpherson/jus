@@ -63,6 +63,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_ACCOUNT_DELETION_ENABLED: ${{ vars.VITE_ACCOUNT_DELETION_ENABLED }}
         run: |
           test -n "$VITE_SUPABASE_URL" || { echo 'Set the VITE_SUPABASE_URL repository variable'; exit 1; }
           test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo 'Set the VITE_SUPABASE_PUBLISHABLE_KEY repository variable'; exit 1; }

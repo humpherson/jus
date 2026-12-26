@@ -1,8 +1,9 @@
 import { brand, logoUrl, wordmark } from "../brand";
 import { moods, type Mood } from "../domain/journal";
-export function Brand() {
-  return (
-    <div className="brand">
+import { Link } from "react-router-dom";
+export function Brand({ homeLink = false }: { homeLink?: boolean }) {
+  const content = (
+    <>
       <span className="brandmark" aria-hidden="true">
         <img src={logoUrl} alt="" width="128" height="128" />
       </span>
@@ -17,7 +18,14 @@ export function Brand() {
           </span>
         )}
       </span>
-    </div>
+    </>
+  );
+  return homeLink ? (
+    <Link className="brand" to="/" aria-label={`${brand.name} — My days`}>
+      {content}
+    </Link>
+  ) : (
+    <div className="brand">{content}</div>
   );
 }
 export function Face({ mood, size = "" }: { mood: Mood; size?: string }) {

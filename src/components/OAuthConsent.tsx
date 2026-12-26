@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ArrowLeft, Check, X } from "lucide-react";
 import { authorizationId, validOAuthRedirect } from "../integrations";
 import { deviceTimezone } from "../domain/journal";
 import { Brand } from "./visuals";
@@ -13,6 +14,7 @@ type Consent = {
   preapprovedRedirect?: string;
 };
 export function OAuthConsent({ client }: { client: SupabaseClient }) {
+  const navigate = useNavigate();
   const id = authorizationId(useLocation().search);
   const [consent, setConsent] = useState<Consent>();
   const [denied, setDenied] = useState(false);
@@ -139,73 +141,97 @@ export function OAuthConsent({ client }: { client: SupabaseClient }) {
     }
   }
   return (
-    <main className="auth-page" tabIndex={-1}>
-      <section className="card auth-card">
-        <Brand />
-        <h1 className="text-2xl mt-6">Connect jus. to ChatGPT</h1>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        {!consent && !denied && !error && (
-          <p role="status">Checking your connection request…</p>
-        )}
-        {denied && (
-          <p role="status">Connection declined. You can close this window.</p>
-        )}
-        {consent && (
-          <>
-            <p>
-              <strong>{consent.name}</strong> is requesting access to your
-              journal.
+    <main className="auth-page info-page consent-page" tabIndex={-1}>
+      <div className="info-navigation">
+        <button
+          className="info-back"
+          disabled={busy}
+          onClick={() => {
+            if (window.history.length > 1) navigate(-1);
+            else navigate("/settings", { replace: true });
+          }}
+        >
+          <ArrowLeft size={20} aria-hidden="true" />
+          Back
+        </button>
+      </div>
+      <section className="card auth-card info-card">
+        <Brand homeLink />
+        <h1>Connect jus. to ChatGPT</h1>
+        <div className="info-copy">
+          {error && (
+            <p className="error" role="alert">
+              {error}
             </p>
-            <ul className="integration-permissions">
-              <li>Read your moods and the notes needed for your requests.</li>
-              <li>
-                Calculate this week, this month and last 30 days statistics.
-              </li>
-              <li>
-                Prepare check-in creations, edits and deletions. Each requires
-                your confirmation in the card.
-              </li>
-            </ul>
-            <p className="secondary">
-              Data returned to ChatGPT becomes part of that conversation and is
-              subject to your ChatGPT settings. Deleting an entry here or
-              disconnecting does not erase text already shared there.
-            </p>
-            <label className="integration-consent">
-              <input
-                type="checkbox"
-                checked={checked}
-                disabled={busy}
-                onChange={(e) => setChecked(e.target.checked)}
-              />{" "}
-              I agree to share the requested journal data with ChatGPT and
-              understand how to disconnect.
-            </label>
-            <button
-              className="primary-button full"
-              disabled={!checked || busy}
-              onClick={() => void decide(true)}
-            >
-              Allow connection
-            </button>
-            <button
-              className="outline-button"
-              disabled={busy}
-              onClick={() => void decide(false)}
-            >
-              Deny connection
-            </button>
-          </>
-        )}
-        <p className="mt-5">
-          <Link to="/connections">Manage connections</Link> ·{" "}
-          <Link to="/privacy">Privacy</Link> ·{" "}
-          <Link to="/support">Support</Link>
-        </p>
+          )}
+          {!consent && !denied && !error && (
+            <p role="status">Checking your connection request…</p>
+          )}
+          {denied && (
+            <p role="status">Connection declined. You can close this window.</p>
+          )}
+          {consent && (
+            <>
+              <p>
+                <strong>{consent.name}</strong> is requesting access to your
+                journal.
+              </p>
+              <ul className="integration-permissions">
+                <li>Read your moods and the notes needed for your requests.</li>
+                <li>
+                  Calculate this week, this month and last 30 days statistics.
+                </li>
+                <li>
+                  Prepare check-in creations, edits and deletions. Each requires
+                  your confirmation in the card.
+                </li>
+              </ul>
+              <div className="consent-disclosure">
+                <p className="secondary">
+                  Data returned to ChatGPT becomes part of that conversation and
+                  is subject to your ChatGPT settings. Deleting an entry here or
+                  disconnecting does not erase text already shared there.
+                </p>
+                <p className="secondary">
+                  You can disconnect in{" "}
+                  <Link to="/connections">Connections</Link>. Read our{" "}
+                  <Link to="/privacy">Privacy</Link> information or contact{" "}
+                  <Link to="/support">Support</Link>.
+                </p>
+              </div>
+              <label className="integration-consent">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={busy}
+                  onChange={(e) => setChecked(e.target.checked)}
+                />
+                <span>
+                  I agree to share the requested journal data with ChatGPT and
+                  understand how to disconnect.
+                </span>
+              </label>
+              <div className="consent-actions">
+                <button
+                  className="info-button info-button-primary"
+                  disabled={!checked || busy}
+                  onClick={() => void decide(true)}
+                >
+                  <Check size={20} aria-hidden="true" />
+                  Allow connection
+                </button>
+                <button
+                  className="info-button"
+                  disabled={busy}
+                  onClick={() => void decide(false)}
+                >
+                  <X size={20} aria-hidden="true" />
+                  Deny connection
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </section>
     </main>
   );

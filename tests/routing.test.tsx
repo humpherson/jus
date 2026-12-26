@@ -1,5 +1,11 @@
 import { StrictMode } from "react";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation, useNavigate } from "react-router-dom";
 import type {
@@ -278,4 +284,48 @@ it("preserves a bounded OAuth request through sign-in instead of landing on My d
     "unavailable or expired",
   );
   expect(repository.list).not.toHaveBeenCalled();
+});
+
+it("restores an authenticated Settings deep link and clears account details on sign-out", async () => {
+  const mock = clientFixture();
+  render(
+    <>
+      <AccountApp client={mock.client} />
+      <Probe />
+    </>,
+    { route: "/settings/password/" },
+  );
+  mock.emit("INITIAL_SESSION", null);
+  await waitFor(() => expect(route()).toBe("/sign-in"));
+  mock.emit("SIGNED_IN", {
+    user: { id: "test-owner", email: "fixture@example.invalid" },
+  } as Session);
+  await screen.findByRole("heading", { name: "Change password" });
+  expect(route()).toBe("/settings/password");
+  fireEvent.click(screen.getByRole("link", { name: "Back to Settings" }));
+  await screen.findByText("fixture@example.invalid");
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Account actions" })).getByRole(
+      "link",
+      { name: "Sign out" },
+    ),
+  );
+  await waitFor(() => expect(route()).toBe("/sign-in"));
+  expect(screen.queryByText("fixture@example.invalid")).toBeNull();
+});
+
+it("renders Settings navigation without querying journal entries", async () => {
+  const mock = clientFixture();
+  render(<AccountApp client={mock.client} />, { route: "/settings" });
+  mock.emit("INITIAL_SESSION", {
+    user: { id: "test-owner", email: "fixture@example.invalid" },
+  } as Session);
+  await screen.findByText("Europe/London");
+  expect(repository.list).not.toHaveBeenCalled();
+  expect(screen.getByRole("heading", { name: "Settings" })).toBeVisible();
+  expect(
+    screen
+      .getByRole("navigation", { name: "Journal" })
+      .querySelector('[aria-current="page"]'),
+  ).toHaveTextContent("Settings");
 });

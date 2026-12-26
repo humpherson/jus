@@ -14,6 +14,10 @@ const routes = [
   "connections",
   "privacy",
   "support",
+  "terms",
+  "settings",
+  "settings/password",
+  "settings/delete-account",
 ];
 for (const route of routes) {
   await mkdir(`dist/${route}`, { recursive: true });

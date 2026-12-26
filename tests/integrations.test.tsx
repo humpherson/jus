@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "./render";
+import { useLocation } from "react-router-dom";
 import {
   authQuery,
   integrationReturn,
@@ -10,6 +11,9 @@ import { ApprovalCard } from "../mcp/widget/ApprovalCard";
 import { PublicInfo } from "../src/components/PublicInfo";
 import { OAuthConsent } from "../src/components/OAuthConsent";
 import type { SupabaseClient } from "@supabase/supabase-js";
+function CurrentPath() {
+  return <span data-testid="current-path">{useLocation().pathname}</span>;
+}
 vi.mock("../release.config.json", () => ({
   default: {
     publisherName: "",
@@ -167,12 +171,41 @@ it("requires explicit consent for a registered client and never automatically ap
   expect(allow).toBeEnabled();
   expect(screen.getByText(/does not erase text already shared/)).toBeVisible();
 });
-it("clearly marks unapproved publisher/privacy details as not ready for submission", () => {
+it("keeps concise privacy disclosures without review or release notices", () => {
   render(<PublicInfo page="privacy" />);
-  expect(screen.getByRole("note")).toHaveTextContent(
-    "Public plugin submission is not yet enabled",
-  );
   expect(
-    screen.getByText(/does not erase text already included/),
+    screen.getByRole("heading", { name: "Privacy", level: 1 }),
   ).toBeVisible();
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(
+    screen.queryByText(
+      /Draft for owner review|Published by|Public plugin submission/,
+    ),
+  ).toBeNull();
+  expect(
+    screen.getByText(/Disconnecting does not erase information already shared/),
+  ).toBeVisible();
+});
+
+it("consent Back falls back to Settings when there is no previous history entry", async () => {
+  const length = vi.spyOn(window.history, "length", "get").mockReturnValue(1);
+  const request = vi.fn();
+  const client = {
+    auth: { oauth: { getAuthorizationDetails: request } },
+  } as unknown as SupabaseClient;
+  try {
+    render(
+      <>
+        <OAuthConsent client={client} />
+        <CurrentPath />
+      </>,
+      { route: "/oauth/consent" },
+    );
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByTestId("current-path")).toHaveTextContent("/settings");
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    length.mockRestore();
+  }
 });

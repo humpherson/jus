@@ -1,4 +1,9 @@
 // OAuth requests may cross sign-in, but never provide a free-form return URL.
+const settingsPaths = [
+  "/settings",
+  "/settings/password",
+  "/settings/delete-account",
+];
 export function authorizationId(search: string): string | null {
   const params = new URLSearchParams(search);
   const ids = params.getAll("authorization_id");
@@ -12,6 +17,10 @@ export function integrationReturn(
 ): string | null {
   const id = authorizationId(search);
   if (id) return `/oauth/consent?authorization_id=${encodeURIComponent(id)}`;
+  const target = pathname.replace(/\/+$/, "");
+  const returnTo = new URLSearchParams(search).get("return_to");
+  if (settingsPaths.includes(target)) return target;
+  if (returnTo && settingsPaths.includes(returnTo)) return returnTo;
   if (
     pathname.replace(/\/+$/, "") === "/connections" ||
     new URLSearchParams(search).get("return_to") === "connections"
@@ -22,6 +31,9 @@ export function integrationReturn(
 export function authQuery(search: string): string {
   const id = authorizationId(search);
   if (id) return `?authorization_id=${encodeURIComponent(id)}`;
+  const returnTo = new URLSearchParams(search).get("return_to");
+  if (returnTo && settingsPaths.includes(returnTo))
+    return `?return_to=${encodeURIComponent(returnTo)}`;
   return new URLSearchParams(search).get("return_to") === "connections"
     ? "?return_to=connections"
     : "";
