@@ -3,6 +3,8 @@ import type { ChangeStatus, CommitResult } from "../core";
 import brand from "../../brand.config.json";
 import {
   CardActionError,
+  displayDay,
+  moodLabels,
   makeReceipt,
   type ApprovalIdentity,
   type Preview,
@@ -51,14 +53,14 @@ export function ApprovalCard({
   const complete = useCallback(
     (status: Receipt["status"]) => {
       if (!mounted.current) return;
-      const receipt = makeReceipt(identity, status);
+      const receipt = makeReceipt(identity, status, preview);
       terminal.current = receipt;
       setPhase(status);
       setError("");
       // A persistence failure must never turn a successful action into a retry.
       void persist(receipt).catch(() => {});
     },
-    [identity, persist],
+    [identity, persist, preview],
   );
   const reconcile = useCallback(
     async (uncertain = false) => {
@@ -166,7 +168,7 @@ export function ApprovalCard({
       }
     >
       <p className="eyebrow">
-        {brand.name} · {brand.tagline}
+        {brand.name} {brand.tagline}
       </p>
       {completed ? (
         <div className={`receipt ${phase}`} role="status">
@@ -175,17 +177,23 @@ export function ApprovalCard({
           </span>
           <h1>{outcome}</h1>
           <p className="receipt-date">
-            <time dateTime={identity.day}>{identity.day}</time>
+            <time dateTime={identity.day}>{displayDay(identity.day)}</time>
           </p>
           <p>
             {phase === "cancelled"
               ? "No journal change was made by this preview."
               : identity.action === "delete"
                 ? "Your check-in was deleted."
-                : identity.action === "update"
-                  ? "Your check-in was updated."
-                  : "Your check-in was saved."}
+                : "Your check-in was saved."}
           </p>
+          {phase === "saved" && terminal.current?.summary && (
+            <p className="receipt-summary note">
+              <Mood mood={terminal.current.summary.mood} />
+              {terminal.current.summary.note
+                ? `, ${terminal.current.summary.note}`
+                : ""}
+            </p>
+          )}
         </div>
       ) : locked ? (
         <div className="locked" role="status">
@@ -208,18 +216,20 @@ export function ApprovalCard({
           <h1>
             {preview?.action === "delete"
               ? "Remove this check-in?"
-              : "Save this check-in?"}
+              : "How did you feel?"}
           </h1>
           {preview && (
             <>
               <dl>
                 <dt>Date</dt>
-                <dd>{preview.day}</dd>
-                <dt>Journal timezone</dt>
-                <dd>{preview.timezone}</dd>
-                <dt>Mood</dt>
-                <dd>{preview.mood}</dd>
-                <dt>Note</dt>
+                <dd>
+                  <time dateTime={preview.day}>{displayDay(preview.day)}</time>
+                </dd>
+                <dt>The colour that feels right for this day</dt>
+                <dd>
+                  <Mood mood={preview.mood} />
+                </dd>
+                <dt>A little note</dt>
                 <dd className="note">{preview.note || "No note"}</dd>
               </dl>
               <p>
@@ -239,7 +249,9 @@ export function ApprovalCard({
           {error && <p role="alert">{error}</p>}
           <div className="actions">
             <button disabled={phase !== "ready"} onClick={() => void act(true)}>
-              Confirm {preview?.action === "delete" ? "deletion" : "save"}
+              {preview?.action === "delete"
+                ? "Confirm deletion"
+                : "Save check-in"}
             </button>
             <button
               className="secondary"
@@ -252,5 +264,14 @@ export function ApprovalCard({
         </>
       )}
     </section>
+  );
+}
+
+function Mood({ mood }: { mood: Preview["mood"] }) {
+  return (
+    <span className="mood-label">
+      <span className={`mood-dot ${mood}`} aria-hidden="true" />
+      {moodLabels[mood]}
+    </span>
   );
 }

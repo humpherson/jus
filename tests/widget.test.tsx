@@ -5,6 +5,7 @@ import { ApprovalCard } from "../mcp/widget/ApprovalCard";
 import {
   approvalIdentity,
   CardActionError,
+  displayDay,
   makeReceipt,
   readReceipt,
   type ApprovalIdentity,
@@ -41,22 +42,27 @@ for (const [action, title] of [
   ["update", "Updated"],
   ["delete", "Deleted"],
 ] as const) {
-  it(`replaces ${action} controls with a ${title} receipt, persisted without private values`, async () => {
+  it(`replaces ${action} controls with a ${title} receipt, with an approved display summary`, async () => {
     const props = setup(action);
     render(<ApprovalCard {...props} />);
-    const confirm = screen.getByRole("button", { name: /Confirm/ });
+    const confirm = screen.getByRole("button", {
+      name: /Save check-in|Confirm deletion/,
+    });
     expect(confirm).toBeDisabled();
     await waitFor(() => expect(confirm).toBeEnabled());
     expect(props.commit).not.toHaveBeenCalled();
     fireEvent.click(confirm);
     expect(await screen.findByRole("heading", { name: title })).toBeVisible();
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.queryByText("Private fixture")).toBeNull();
+    if (action !== "delete") {
+      expect(screen.getByRole("status")).toHaveTextContent("Private fixture");
+      expect(screen.getByText("Your check-in was saved.")).toBeVisible();
+    }
     expect(props.persist).toHaveBeenCalledWith(
-      makeReceipt(props.identity, "saved"),
+      makeReceipt(props.identity, "saved", props.preview),
     );
     expect(JSON.stringify(props.persist.mock.calls)).not.toMatch(
-      /Private fixture|green|ticket/,
+      /ticket|token|timezone/,
     );
   });
 }
@@ -109,7 +115,9 @@ it("checks expiry on focus and removes active controls", async () => {
   const props = setup();
   render(<ApprovalCard {...props} />);
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: /Confirm/ })).toBeEnabled(),
+    expect(
+      screen.getByRole("button", { name: /Save check-in|Confirm deletion/ }),
+    ).toBeEnabled(),
   );
   vi.spyOn(Date, "now").mockReturnValue(props.identity.expiresAt + 1);
   fireEvent.focus(window);
@@ -121,7 +129,9 @@ it("checks expiry on focus and removes active controls", async () => {
 it("reconciles a lost mutation response to the recorded success", async () => {
   const props = setup();
   render(<ApprovalCard {...props} />);
-  const button = screen.getByRole("button", { name: /Confirm/ });
+  const button = screen.getByRole("button", {
+    name: /Save check-in|Confirm deletion/,
+  });
   await waitFor(() => expect(button).toBeEnabled());
   props.commit.mockRejectedValue(new Error("private provider detail"));
   props.getStatus.mockResolvedValue({ status: "saved" });
@@ -136,7 +146,9 @@ it("keeps an unverified outcome locked and Check status never mutates", async ()
   expect(
     await screen.findByRole("heading", { name: "Outcome unavailable" }),
   ).toBeVisible();
-  expect(screen.queryByRole("button", { name: /Confirm/ })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /Save check-in|Confirm deletion/ }),
+  ).toBeNull();
   props.getStatus.mockResolvedValue({ status: "cancelled" });
   fireEvent.click(screen.getByRole("button", { name: "Check status" }));
   expect(
@@ -149,19 +161,25 @@ it("keeps conflicts locked even while local expiry is still in the future", asyn
   const props = setup();
   props.commit.mockRejectedValue(new CardActionError("conflict"));
   render(<ApprovalCard {...props} />);
-  const button = screen.getByRole("button", { name: /Confirm/ });
+  const button = screen.getByRole("button", {
+    name: /Save check-in|Confirm deletion/,
+  });
   await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
   expect(
     await screen.findByRole("heading", { name: "Outcome unavailable" }),
   ).toBeVisible();
-  expect(screen.queryByRole("button", { name: /Confirm/ })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /Save check-in|Confirm deletion/ }),
+  ).toBeNull();
 });
 it("does not re-enable mutations if host persistence fails after success", async () => {
   const props = setup();
   props.persist.mockRejectedValue(new Error("host unavailable"));
   render(<ApprovalCard {...props} />);
-  const button = screen.getByRole("button", { name: /Confirm/ });
+  const button = screen.getByRole("button", {
+    name: /Save check-in|Confirm deletion/,
+  });
   await waitFor(() => expect(button).toBeEnabled());
   fireEvent.click(button);
   await act(async () => {});
@@ -240,4 +258,55 @@ it("never enables an unexpired card when the server rejects its pending ticket",
   ).toBeVisible();
   expect(screen.queryByRole("button", { name: /Confirm|Cancel/ })).toBeNull();
   expect(props.commit).not.toHaveBeenCalled();
+});
+
+it("uses web-app wording, ordinal dates and capitalised mood descriptions", async () => {
+  const props = setup("update");
+  props.preview.mood = "amber";
+  render(<ApprovalCard {...props} />);
+  expect(
+    screen.getByRole("heading", { name: "How did you feel?" }),
+  ).toBeVisible();
+  expect(screen.getByText("Saturday 26th December, 2026")).toBeVisible();
+  expect(screen.queryByText("Journal timezone")).toBeNull();
+  expect(
+    screen.getByText("The colour that feels right for this day"),
+  ).toBeVisible();
+  expect(screen.getByText("A little note")).toBeVisible();
+  expect(screen.getByText("Amber - An okay day")).toBeVisible();
+  expect(screen.getByText("jus. A little time for jus.")).toBeVisible();
+  const button = screen.getByRole("button", { name: "Save check-in" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  await screen.findByRole("heading", { name: "Updated" });
+  expect(screen.getByRole("status")).toHaveTextContent("Private fixture");
+  expect(screen.getByText("Saturday 26th December, 2026")).toBeVisible();
+});
+it("restores the summary without the original preview, with safe text rendering", () => {
+  const props = setup();
+  props.preview.note = "<img src=x onerror=alert(1)>";
+  const receipt = makeReceipt(props.identity, "saved", props.preview);
+  expect(readReceipt(receipt)).toEqual(receipt);
+  render(
+    <ApprovalCard {...props} preview={undefined} initialReceipt={receipt} />,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent(props.preview.note);
+  expect(document.querySelector("img")).toBeNull();
+});
+it("formats ordinal suffixes without depending on the local timezone", () => {
+  for (const [day, ordinal] of [
+    [1, "1st"],
+    [2, "2nd"],
+    [3, "3rd"],
+    [11, "11th"],
+    [12, "12th"],
+    [13, "13th"],
+    [21, "21st"],
+    [22, "22nd"],
+    [23, "23rd"],
+    [31, "31st"],
+  ] as const)
+    expect(displayDay(`2026-12-${String(day).padStart(2, "0")}`)).toContain(
+      ` ${ordinal} December, 2026`,
+    );
 });

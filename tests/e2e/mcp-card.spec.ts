@@ -201,15 +201,22 @@ for (const width of [320, 390, 1440]) {
   }) => {
     await page.setViewportSize({ width, height: 950 });
     const card = await host(page);
-    const confirm = card.getByRole("button", { name: "Confirm save" });
+    const confirm = card.getByRole("button", { name: "Save check-in" });
     await expect(confirm).toBeEnabled();
     expect(await mutations(page)).toEqual([]);
     await expect(card.locator("img")).toHaveCount(0);
+    await expect(card.getByText("Tuesday 22nd December, 2026")).toBeVisible();
+    await expect(card.getByText("Amber - An okay day")).toBeVisible();
+    await expect(card.getByText("Journal timezone")).toHaveCount(0);
+    await card
+      .locator("section")
+      .screenshot({ path: `test-results/mcp-preview-${width}.png` });
     await confirm.click();
     await expect(
       card.getByRole("heading", { name: "Saved", exact: true }),
     ).toBeVisible();
     await expect(card.getByRole("button")).toHaveCount(0);
+    await expect(card.getByText(/Amber - An okay day/)).toBeVisible();
     await expect
       .poll(() =>
         page.evaluate(
@@ -221,7 +228,7 @@ for (const width of [320, 390, 1440]) {
       () => (Reflect.get(window, "fixture") as Fixture).native,
     );
     expect(JSON.stringify(saved)).not.toMatch(
-      /fixture-ticket|amber|onerror|note/,
+      /fixture-ticket|approval_ticket|token|timezone/,
     );
     expect(await mutations(page)).toMatchObject([
       { name: "confirm_change", arguments: { ticket: "fixture-ticket" } },
@@ -244,6 +251,7 @@ for (const width of [320, 390, 1440]) {
       card.getByRole("heading", { name: "Saved", exact: true }),
     ).toBeVisible();
     await expect(card.getByRole("button")).toHaveCount(0);
+    await expect(card.getByText(/Amber - An okay day/)).toBeVisible();
     expect(await mutations(page)).toHaveLength(1);
     await page.evaluate(() => {
       const f = Reflect.get(window, "fixture") as Fixture;
@@ -284,7 +292,7 @@ for (const [action, outcome, cancel] of [
         ? "Cancel"
         : action === "delete"
           ? "Confirm deletion"
-          : "Confirm save",
+          : "Save check-in",
       exact: true,
     });
     await expect(button).toBeEnabled();
@@ -315,9 +323,9 @@ test("a lost response recovers server success without host persistence or duplic
 }) => {
   const card = await host(page, { persistence: "none", lostResponse: true });
   await expect(
-    card.getByRole("button", { name: "Confirm save" }),
+    card.getByRole("button", { name: "Save check-in" }),
   ).toBeEnabled();
-  await card.getByRole("button", { name: "Confirm save" }).click();
+  await card.getByRole("button", { name: "Save check-in" }).click();
   await expect(
     card.getByRole("heading", { name: "Saved", exact: true }),
   ).toBeVisible();
@@ -332,9 +340,9 @@ test("a receipt for another approval never enables or completes the new card", a
 }) => {
   const card = await host(page);
   await expect(
-    card.getByRole("button", { name: "Confirm save" }),
+    card.getByRole("button", { name: "Save check-in" }),
   ).toBeEnabled();
-  await card.getByRole("button", { name: "Confirm save" }).click();
+  await card.getByRole("button", { name: "Save check-in" }).click();
   await expect(
     card.getByRole("heading", { name: "Saved", exact: true }),
   ).toBeVisible();
@@ -351,7 +359,7 @@ test("a receipt for another approval never enables or completes the new card", a
   });
   await reload(page);
   await expect(
-    card.getByRole("button", { name: "Confirm save" }),
+    card.getByRole("button", { name: "Save check-in" }),
   ).toBeEnabled();
   await expect(
     card.getByRole("heading", { name: "Saved", exact: true }),

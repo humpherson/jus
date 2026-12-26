@@ -320,10 +320,13 @@ clinical analysis. Every create, edit and deletion requires a confirmation card.
 Actual rendering and confirmation inside ChatGPT still require hosted testing.
 
 Completed cards become compact Saved, Updated, Deleted or Cancelled receipts.
-The widget stores only a versioned approval ID, action, date, expiry and outcome
+The widget stores a versioned approval ID, action, date, expiry and outcome
 in host-scoped UI state, preferring MCP view state and falling back to ChatGPT
-widget state. No approval ticket, token, mood or note is persisted there. Reopening
-can restore the receipt even when the host does not replay the original preview.
+widget state. Saved/updated receipts also retain the selected mood and note as a
+display summary, as requested by the owner. No approval ticket or auth token is
+persisted there. Reopening can restore the receipt and summary even when the host
+does not replay the original preview. Older receipts without a summary remain valid;
+no additional note data is retained in backend receipts.
 
 The app-only `get_change_status` tool reads only the authenticated owner's receipt
 status. An optional approval ticket is verified normally before a pending card can
@@ -338,7 +341,10 @@ retention. Apply the migration before releasing the updated MCP function, run
 `npm run mcp:build`, then deploy `jus-mcp` after release approval. Refresh the
 private plugin's tool metadata if needed for the new app-only status tool, and
 verify reopening cards in real ChatGPT. Publishing GitHub Pages alone does not
-update the embedded card. Cached older widgets may need a host/plugin refresh.
+update the embedded card. The current widget resource is
+`ui://jus/confirm-v1.2.0.html`; bump its version in `mcp/server.ts` for subsequent
+widget releases and keep older resource lookups available. Cached older widgets
+may need a host/plugin metadata refresh before new previews use the latest URI.
 
 ```sh
 npm run mcp:build       # Build the confirmation card; no deployment

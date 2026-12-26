@@ -384,6 +384,23 @@ it("serves OAuth discovery/challenges, limits requests, and keeps approval ticke
   );
   expect(statusTool._meta.ui.visibility).toEqual(["app"]);
   expect(statusTool.annotations.readOnlyHint).toBe(true);
+  const previewTool = list.result.tools.find(
+    (t: { name: string }) => t.name === "preview_change",
+  );
+  expect(previewTool._meta.ui.resourceUri).toBe("ui://jus/confirm-v1.2.0.html");
+  for (const uri of ["ui://jus/confirm-v1.2.0.html", "ui://jus/confirm.html"]) {
+    const resourceResponse = await post({
+      jsonrpc: "2.0",
+      id: 10,
+      method: "resources/read",
+      params: { uri },
+    });
+    expect((await resourceResponse.json()).result.contents[0]).toMatchObject({
+      uri,
+      text: "<p>Test card</p>",
+    });
+  }
+
   const confirm = list.result.tools.find(
     (t: { name: string }) => t.name === "confirm_change",
   );

@@ -21,6 +21,10 @@ const receiptSchema = identitySchema
   .extend({
     version: z.literal(1),
     status: z.enum(["saved", "cancelled"]),
+    summary: z
+      .object({ mood: previewSchema.shape.mood, note: z.string().max(280) })
+      .strict()
+      .optional(),
   })
   .strict();
 export type Receipt = z.infer<typeof receiptSchema>;
@@ -49,8 +53,10 @@ export function readReceipt(
 export function makeReceipt(
   identity: ApprovalIdentity,
   status: Receipt["status"],
+  preview?: Preview,
 ): Receipt {
-  // Deliberate allowlist: never persist a ticket, mood, note, token or raw result.
+  // Only the approved display summary joins the receipt; never persist tickets,
+  // auth tokens, timezone or raw tool results. Older receipts remain valid.
   return {
     version: 1,
     approvalId: identity.approvalId,
@@ -58,6 +64,9 @@ export function makeReceipt(
     day: identity.day,
     expiresAt: identity.expiresAt,
     status,
+    ...(status === "saved" && identity.action !== "delete" && preview
+      ? { summary: { mood: preview.mood, note: preview.note } }
+      : {}),
   };
 }
 export function approvalIdentity(
@@ -108,3 +117,26 @@ export function approvalIdentity(
   });
   return parsed.success ? parsed.data : undefined;
 }
+
+export function displayDay(day: string): string {
+  const date = new Date(`${day}T12:00:00Z`);
+  const n = date.getUTCDate();
+  const suffix =
+    n % 100 >= 11 && n % 100 <= 13
+      ? "th"
+      : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th");
+  const weekday = new Intl.DateTimeFormat("en-GB", {
+    weekday: "long",
+    timeZone: "UTC",
+  }).format(date);
+  const month = new Intl.DateTimeFormat("en-GB", {
+    month: "long",
+    timeZone: "UTC",
+  }).format(date);
+  return `${weekday} ${n}${suffix} ${month}, ${date.getUTCFullYear()}`;
+}
+export const moodLabels = {
+  green: "Green - A good day",
+  amber: "Amber - An okay day",
+  red: "Red - A hard day",
+};

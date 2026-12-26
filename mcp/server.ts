@@ -16,7 +16,9 @@ import {
 import { scopedClient, loadIdentity, SupabaseJournalStore } from "./store.ts";
 import { tokenVerifier, type McpConfig } from "./auth.ts";
 
-const widgetUri = "ui://jus/confirm.html";
+// The resource URI is a host cache key. Bump it when releasing widget changes.
+const widgetUri = "ui://jus/confirm-v1.2.0.html";
+const legacyWidgetUri = "ui://jus/confirm.html";
 const outputSchema = z.object({ result: z.record(z.string(), z.unknown()) });
 export function journalServer(
   service: JournalService,
@@ -60,28 +62,32 @@ export function journalServer(
       };
     }
   };
-  server.registerResource(
-    "confirmation",
-    widgetUri,
-    { mimeType: "text/html;profile=mcp-app" },
-    async () => ({
-      contents: [
-        {
-          uri: widgetUri,
-          mimeType: "text/html;profile=mcp-app",
-          text: widgetHtml,
-          _meta: {
-            ui: {
-              domain: siteUrl,
-              csp: { connectDomains: [], resourceDomains: [] },
+  // Keep the legacy lookup valid for previously issued previews. New previews
+  // advertise the versioned resource, avoiding the old host cache entry.
+  for (const uri of [widgetUri, legacyWidgetUri]) {
+    server.registerResource(
+      uri === widgetUri ? "confirmation" : "confirmation-legacy",
+      uri,
+      { mimeType: "text/html;profile=mcp-app" },
+      async () => ({
+        contents: [
+          {
+            uri,
+            mimeType: "text/html;profile=mcp-app",
+            text: widgetHtml,
+            _meta: {
+              ui: {
+                domain: siteUrl,
+                csp: { connectDomains: [], resourceDomains: [] },
+              },
+              "openai/widgetDescription":
+                "Review the exact journal change and choose Confirm or Cancel. Nothing is saved automatically.",
             },
-            "openai/widgetDescription":
-              "Review the exact journal change and choose Confirm or Cancel. Nothing is saved automatically.",
           },
-        },
-      ],
-    }),
-  );
+        ],
+      }),
+    );
+  }
   server.registerTool(
     "get_journal_context",
     {
