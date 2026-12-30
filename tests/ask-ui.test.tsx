@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
 import { Canvas } from "../src/ask/Canvas";
 
@@ -16,11 +16,154 @@ it("mounts only the fixed opaque display frame, never generated browser scripts"
     "sandbox",
     "allow-scripts allow-forms",
   );
-  expect(screen.getByTitle("Ask jus. canvas")).toHaveAttribute(
-    "src",
-    "/ask-sandbox.html",
-  );
+  const source = screen.getByTitle("Ask jus. canvas").getAttribute("src")!;
+  const url = new URL(source, window.location.href);
+  expect(url.pathname).toBe("/ask-sandbox.html");
+  expect(url.searchParams.get("instance")).toMatch(/^[0-9a-f-]{36}$/);
   expect(screen.getByTitle("Ask jus. canvas")).not.toHaveAttribute("srcdoc");
   expect(container.querySelector("script")).toBeNull();
   expect(bridge).not.toHaveBeenCalled();
+});
+
+it("accepts only the current trusted frame handshake and connects once", async () => {
+  const channels: {
+    port1: {
+      onmessage: ((event: MessageEvent) => void) | null;
+      postMessage: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    };
+    port2: object;
+  }[] = [];
+  const WorkerMock = vi.fn(function () {
+    return {
+      onmessage: null,
+      onerror: null,
+      postMessage: vi.fn(),
+      terminate: vi.fn(),
+    };
+  });
+  vi.stubGlobal("Worker", WorkerMock);
+  vi.stubGlobal(
+    "MessageChannel",
+    class {
+      port1 = { onmessage: null, postMessage: vi.fn(), close: vi.fn() };
+      port2 = {};
+      constructor() {
+        channels.push(this);
+      }
+    },
+  );
+  const { unmount } = render(
+    <Canvas
+      artifact={{ html: "<h1>Local fixture</h1>" }}
+      complete
+      refreshKey={0}
+      bridge={vi.fn()}
+    />,
+  );
+  try {
+    const frame = screen.getByTitle("Ask jus. canvas") as HTMLIFrameElement;
+    vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {});
+    const instance = new URL(frame.src).searchParams.get("instance");
+    const announce = (source: Window, id: string | null) =>
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source,
+          origin: "null",
+          data: { type: "jus-ask-display-ready", instance: id },
+        }),
+      );
+    announce(window, instance);
+    announce(frame.contentWindow!, "old-session");
+    expect(channels).toHaveLength(0);
+    announce(frame.contentWindow!, instance);
+    announce(frame.contentWindow!, instance);
+    expect(channels).toHaveLength(1);
+    channels[0].port1.onmessage!({ data: { type: "ready" } } as MessageEvent);
+    channels[0].port1.onmessage!({ data: { type: "ready" } } as MessageEvent);
+    expect(WorkerMock).toHaveBeenCalledOnce();
+  } finally {
+    unmount();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("makes failure terminal, clears the frame and ignores late paints and bridge results", async () => {
+  const worker = {
+    onmessage: null as ((event: MessageEvent) => Promise<void>) | null,
+    onerror: null,
+    postMessage: vi.fn(),
+    terminate: vi.fn(),
+  };
+  const port = {
+    onmessage: null as ((event: MessageEvent) => void) | null,
+    postMessage: vi.fn(),
+    close: vi.fn(),
+  };
+  let resolve!: (value: unknown) => void;
+  const bridge = vi.fn(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  vi.stubGlobal(
+    "Worker",
+    vi.fn(function () {
+      return worker;
+    }),
+  );
+  vi.stubGlobal(
+    "MessageChannel",
+    class {
+      port1 = port;
+      port2 = {};
+    },
+  );
+  const { unmount } = render(
+    <Canvas
+      artifact={{ html: "<h1>Local fixture</h1>" }}
+      complete
+      refreshKey={0}
+      bridge={bridge}
+    />,
+  );
+  try {
+    const frame = screen.getByTitle("Ask jus. canvas") as HTMLIFrameElement;
+    vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {});
+    const instance = new URL(frame.src).searchParams.get("instance");
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow,
+        origin: "null",
+        data: { type: "jus-ask-display-ready", instance },
+      }),
+    );
+    port.onmessage!({ data: { type: "ready" } } as MessageEvent);
+    const receive = worker.onmessage!;
+    const pending = receive({
+      data: { type: "call", id: 1, name: "getContext", args: {} },
+    } as MessageEvent);
+    expect(bridge).toHaveBeenCalledOnce();
+    await act(async () => {
+      await receive({ data: { type: "error" } } as MessageEvent);
+      await receive({
+        data: { type: "paint", html: "Late paint", css: "" },
+      } as MessageEvent);
+      resolve({ today: "2026-01-01" });
+      await pending;
+    });
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(frame).toHaveAttribute("src", "about:blank");
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(port.close).toHaveBeenCalledOnce();
+    expect(port.postMessage).not.toHaveBeenCalled();
+    expect(worker.postMessage).toHaveBeenCalledTimes(1); // Mount only, no late result.
+    expect(worker.onmessage).toBeNull();
+  } finally {
+    unmount();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
 });

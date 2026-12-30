@@ -101,9 +101,61 @@ test("automatic proposals are blocked and runaway code stops without freezing th
     calls.some((c) => c.action === "propose" || c.action === "confirm"),
   ).toBe(false);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator('iframe[title="Ask jus. canvas"]')).toHaveAttribute(
+    "src",
+    "about:blank",
+  );
   await page
     .getByRole("link", { name: "Settings", exact: true })
     .filter({ visible: true })
     .click();
   await expect(page).toHaveURL(/\/settings$/);
+});
+
+test("reopening a saved view ignores extra iframe load events and remains usable after startup", async ({
+  page,
+}) => {
+  const { calls } = await account(page);
+  await page
+    .getByRole("button", { name: "Allow journal sharing with OpenAI" })
+    .click();
+  await page
+    .getByLabel("A question, a check-in, a different perspective…")
+    .fill("Build my view");
+  await page.getByRole("button", { name: "Ask jus.", exact: true }).click();
+  const canvas = page.frameLocator('iframe[title="Ask jus. canvas"]');
+  await expect(
+    canvas.getByText("1 recorded days", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Save view", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("Name", { exact: true })
+    .fill("Persistent view");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  const saved = page.getByLabel("Saved view", { exact: true });
+  const id = await saved.inputValue();
+  await saved.selectOption("");
+  await saved.selectOption(id);
+  await expect(
+    canvas.getByText("1 recorded days", { exact: true }),
+  ).toBeVisible();
+  // Reproduce a duplicate/about:blank load notification after the display is ready.
+  await page.locator('iframe[title="Ask jus. canvas"]').evaluate((frame) => {
+    frame.dispatchEvent(new Event("load"));
+  });
+  await page.waitForTimeout(9000);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await canvas.getByLabel("A generated note").fill("Still interactive");
+  await expect(canvas.getByLabel("A generated note")).toHaveValue(
+    "Still interactive",
+  );
+  await page.getByRole("button", { name: "Refresh data", exact: true }).click();
+  await expect(
+    canvas.getByText("1 recorded days", { exact: true }),
+  ).toBeVisible();
+  expect(calls.filter((call) => call.action === "generate")).toHaveLength(1);
 });

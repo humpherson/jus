@@ -211,3 +211,13 @@ for (const type of ["click", "input", "change", "submit", "keydown"]) {
     true,
   );
 }
+
+// Announce readiness only after the trusted renderer has installed its listener.
+// The per-navigation id lets the parent reject messages from earlier documents.
+parent.postMessage(
+  {
+    type: "jus-ask-display-ready",
+    instance: new URL(location.href).searchParams.get("instance"),
+  },
+  "*",
+);

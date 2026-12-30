@@ -43,30 +43,42 @@ export function Canvas({
     const element = frame.current;
     if (!element) return;
     setFailed(false);
+    const instance = crypto.randomUUID();
     let alive = true,
+      connected = false,
       worker: Worker | undefined,
       channel: MessageChannel | undefined;
-    let timeout: ReturnType<typeof setTimeout>,
-      heartbeat: ReturnType<typeof setInterval> | undefined;
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
     let nextOperation = 0,
       lastUserEvent = 0,
       pending = 0,
       windowStart = Date.now(),
       calls = 0;
     const operations = new Map<number, number>();
+    const stop = () => {
+      clearTimeout(timeout);
+      clearInterval(heartbeat);
+      operations.clear();
+      window.removeEventListener("message", displayReady);
+      if (worker) {
+        worker.onmessage = null;
+        worker.onerror = null;
+        worker.terminate();
+        worker = undefined;
+      }
+      if (channel) {
+        channel.port1.onmessage = null;
+        channel.port1.close();
+        channel = undefined;
+      }
+    };
     const fail = () => {
       if (!alive) return;
-      worker?.terminate();
-      worker = undefined;
-      operations.clear();
-      clearInterval(heartbeat);
-      channel?.port1.postMessage({
-        type: "paint",
-        html: "",
-        css: "",
-        interactive: false,
-        sequence: 0,
-      });
+      alive = false;
+      stop();
+      // Navigation clears the trusted display even if its port has stopped.
+      // No late worker paint or bridge response may revive a failed session.
+      element.src = "about:blank";
       setFailed(true);
     };
     const send = (data: Record<string, unknown>) => {
@@ -76,13 +88,15 @@ export function Canvas({
       worker.postMessage({ ...data, operation });
     };
     const mount = () => {
-      if (!alive) return;
-      channel?.port1.close();
+      if (!alive || connected) return;
+      connected = true;
       channel = new MessageChannel();
       const port = channel.port1;
+      let started = false;
       port.onmessage = ({ data }) => {
         if (!alive) return;
-        if (data?.type === "ready") {
+        if (data?.type === "ready" && !started) {
+          started = true;
           clearTimeout(timeout);
           if (!complete) {
             port.postMessage({
@@ -184,17 +198,26 @@ export function Canvas({
       element.contentWindow?.postMessage("jus-ask-connect", "*", [
         channel.port2,
       ]);
-      timeout = setTimeout(fail, 8000);
     };
-    element.addEventListener("load", mount);
-    element.src = "/ask-sandbox.html";
+    function displayReady(event: MessageEvent) {
+      if (
+        !alive ||
+        event.source !== element!.contentWindow ||
+        event.origin !== "null" ||
+        event.data?.type !== "jus-ask-display-ready" ||
+        event.data.instance !== instance
+      )
+        return;
+      mount();
+    }
+    // iframe load events also occur for about:blank and stale navigations.
+    // Only the trusted renderer can start this particular frame session.
+    const timeout = setTimeout(fail, 8000);
+    window.addEventListener("message", displayReady);
+    element.src = `/ask-sandbox.html?instance=${instance}`;
     return () => {
       alive = false;
-      clearTimeout(timeout);
-      clearInterval(heartbeat);
-      worker?.terminate();
-      channel?.port1.close();
-      element.removeEventListener("load", mount);
+      stop();
       element.src = "about:blank";
     };
   }, [artifact, complete, refreshKey]);
