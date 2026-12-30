@@ -2,6 +2,20 @@ import type { ComponentPropsWithoutRef } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { AskEvent } from "../../ask/contracts";
+import { formatAskDatesInText } from "../../ask/date-format";
+
+type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] };
+function remarkAskDates() {
+  return (tree: MarkdownNode) => {
+    function visit(node: MarkdownNode) {
+      if (["code", "inlineCode", "blockquote"].includes(node.type)) return;
+      if (node.type === "text" && node.value)
+        node.value = formatAskDatesInText(node.value);
+      node.children?.forEach(visit);
+    }
+    visit(tree);
+  };
+}
 
 const allowedElements = [
   "p",
@@ -62,7 +76,7 @@ export function Answer({ events }: { events: AskEvent[] }) {
       {[...messages].map(([id, text]) => (
         <Markdown
           key={id}
-          remarkPlugins={[remarkGfm]}
+          remarkPlugins={[remarkGfm, remarkAskDates]}
           allowedElements={allowedElements}
           unwrapDisallowed
           skipHtml

@@ -98,6 +98,53 @@ it("supports form events, changing fields and generated control handlers", () =>
   }
 });
 
+it("reflects asynchronous fieldset enabling into the displayed radio group", () => {
+  const engine = new GuestEngine(module, vi.fn());
+  try {
+    const html = engine.mount(
+      {
+        html: '<fieldset id="moods" disabled><input type="radio" name="mood" value="amber" checked></fieldset>',
+        jsFunctions:
+          "Websandbox.connection.remote.getContext({}).then(()=>{document.getElementById('moods').disabled=false})",
+        jsExpressions: [],
+      },
+      true,
+    );
+    expect(html).toMatch(/<fieldset[^>]*disabled/);
+    const ready = engine.settle(1, { today: "2026-12-30" });
+    expect(ready).not.toMatch(/<fieldset[^>]*disabled/);
+    expect(engine.evaluate("document.getElementById('moods').disabled")).toBe(
+      false,
+    );
+    engine.evaluate("document.getElementById('moods').disabled=true");
+    expect(engine.snapshot()).toMatch(/<fieldset[^>]*disabled/);
+    engine.evaluate(
+      "document.getElementById('moods').removeAttribute('disabled')",
+    );
+    expect(engine.evaluate("document.getElementById('moods').disabled")).toBe(
+      false,
+    );
+  } finally {
+    engine.dispose();
+  }
+});
+
+it("provides a local date formatter without changing ISO keys or invoking the bridge", () => {
+  const call = vi.fn(),
+    engine = new GuestEngine(module, call);
+  try {
+    expect(engine.evaluate("Websandbox.formatDate('2026-12-30')")).toBe(
+      "Wednesday, 30th December 2026",
+    );
+    expect(engine.evaluate("Websandbox.formatDate('2026-02-30')")).toBe(
+      "2026-02-30",
+    );
+    expect(call).not.toHaveBeenCalled();
+  } finally {
+    engine.dispose();
+  }
+});
+
 it("never runs scripts contained in HTML or streaming previews", () => {
   const engine = new GuestEngine(module, vi.fn());
   try {

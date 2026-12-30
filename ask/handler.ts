@@ -24,6 +24,17 @@ function checked<T>(result: { data: T; error: unknown }): NonNullable<T> {
     throw new Error("Ask jus. could not complete the request.");
   return result.data as NonNullable<T>;
 }
+export function dailyUsageStart(resetAt?: string | null, now = new Date()) {
+  const midnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  return new Date(
+    Math.max(midnight, resetAt ? Date.parse(resetAt) : 0),
+  ).toISOString();
+}
+
 export async function readJournal(
   client: SupabaseClient,
   owner: string,
@@ -124,7 +135,7 @@ export function createAskHandler(deps: Dependencies) {
       const owner = user.data.user.id;
       const consentResult = await client
         .from("ask_consent")
-        .select("enabled,version")
+        .select("enabled,version,daily_reset_at")
         .eq("user_id", owner)
         .maybeSingle();
       if (consentResult.error) throw new Error();
@@ -147,10 +158,7 @@ export function createAskHandler(deps: Dependencies) {
             .from("ask_runs")
             .select("id", { count: "exact", head: true })
             .eq("user_id", owner)
-            .gte(
-              "created_at",
-              new Date().toISOString().slice(0, 10) + "T00:00:00Z",
-            ),
+            .gte("created_at", dailyUsageStart(consent?.daily_reset_at)),
         ]);
         if (runs.error) throw new Error();
         return reply(200, {

@@ -1,4 +1,5 @@
 import DOMPurify from "dompurify";
+import { formatAskDatesInText } from "../ask/date-format";
 
 // Browser realm: fixed trusted code only. Generated scripts/event attributes
 // are never evaluated here. All generated JavaScript runs in the interpreter.
@@ -76,6 +77,36 @@ function clean(html: string): DocumentFragment {
       !/^\d{1,8}$/.test(element.getAttribute("data-jus-node")!)
     )
       element.removeAttribute("data-jus-node");
+    for (const attribute of ["aria-label", "title", "alt"]) {
+      const value = element.getAttribute(attribute);
+      if (value) element.setAttribute(attribute, formatAskDatesInText(value));
+    }
+  }
+  // Display only: never rewrite the guest's DOM, selectors, date input values,
+  // edited notes, literal quotations or code. Older saved views keep their code.
+  const text = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+  while (text.nextNode()) {
+    const node = text.currentNode;
+    if (
+      !node.parentElement?.closest(
+        "textarea,input,select,option,pre,code,blockquote,[data-jus-verbatim]",
+      )
+    ) {
+      const formatted = formatAskDatesInText(node.nodeValue ?? "");
+      node.nodeValue = formatted;
+      // Existing generated styles may uppercase a date heading. Keep the
+      // requested weekday/month capitalisation in its visible presentation.
+      if (
+        /\b[A-Z][a-z]+, \d{1,2}(?:st|nd|rd|th) [A-Z][a-z]+ \d{4}\b/.test(
+          formatted,
+        )
+      )
+        node.parentElement?.style.setProperty(
+          "text-transform",
+          "none",
+          "important",
+        );
+    }
   }
   return fragment;
 }

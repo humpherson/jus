@@ -2,6 +2,34 @@ import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { Answer } from "../src/ask/Answer";
 
+it("formats streamed date labels and leaves code and literal quotations unchanged", () => {
+  const { container } = render(
+    <Answer
+      events={[
+        {
+          type: "TEXT_MESSAGE_CONTENT",
+          messageId: "dates",
+          delta: "On 2026-12-",
+        },
+        {
+          type: "TEXT_MESSAGE_CONTENT",
+          messageId: "dates",
+          delta:
+            "30.\n\n| Date |\n| --- |\n| 30 Dec 2026 |\n\n`2026-12-30`\n\n> Literal note: 2026-12-30",
+        },
+      ]}
+    />,
+  );
+  expect(screen.getByText("On Wednesday, 30th December 2026.")).toBeVisible();
+  expect(
+    screen.getByRole("cell", { name: "Wednesday, 30th December 2026" }),
+  ).toBeVisible();
+  expect(container.querySelector("code")).toHaveTextContent("2026-12-30");
+  expect(container.querySelector("blockquote")).toHaveTextContent(
+    "Literal note: 2026-12-30",
+  );
+});
+
 it("combines streaming fragments into headings, emphasis and a semantic Markdown table", () => {
   render(
     <Answer

@@ -163,3 +163,87 @@ test("reopening a saved view ignores extra iframe load events and remains usable
   ).toBeVisible();
   expect(calls.filter((call) => call.action === "generate")).toHaveLength(1);
 });
+
+test("generated radio groups keep mouse and keyboard selections through animated paints", async ({
+  page,
+}) => {
+  const artifact = {
+    css: "body{font:16px system-ui}label{display:block;padding:16px;border:1px solid #aac}button{padding:16px}",
+    html: '<form><fieldset id="moods" disabled><legend>Pick the mood that fits</legend><label><input type="radio" name="mood" value="green">Good day</label><label><input type="radio" name="mood" value="amber" checked>Okay day</label><label><input type="radio" name="mood" value="red">Hard day</label></fieldset><label>What stood out?<textarea id="note"></textarea></label><button>Review check-in</button><p id="selection"></p><p id="tick"></p></form>',
+    jsFunctions:
+      "Websandbox.connection.remote.getContext({}).then(()=>{document.getElementById('moods').disabled=false});let tick=0;setInterval(()=>{document.getElementById('tick').textContent=String(++tick)},80);document.querySelector('form').onsubmit=e=>{e.preventDefault();document.getElementById('selection').textContent=document.querySelector('input[name=mood]:checked').value}",
+    jsExpressions: [],
+  };
+  await account(page, artifact, { seeded: true });
+  await page
+    .getByRole("button", { name: "Allow journal sharing with OpenAI" })
+    .click();
+  await openSaved(page);
+  const canvas = page.frameLocator('iframe[title="Ask jus. canvas"]');
+  await expect(canvas.getByLabel("Okay day", { exact: true })).toBeChecked();
+  await canvas.getByLabel("Good day", { exact: true }).check();
+  await page.waitForTimeout(350);
+  await expect(canvas.getByLabel("Good day", { exact: true })).toBeChecked();
+  await expect(
+    canvas.getByLabel("Okay day", { exact: true }),
+  ).not.toBeChecked();
+  await canvas.getByRole("button", { name: "Review check-in" }).click();
+  await expect(canvas.locator("#selection")).toHaveText("green");
+  await canvas.getByText("Hard day", { exact: true }).click();
+  await page.waitForTimeout(350);
+  await expect(canvas.getByLabel("Hard day", { exact: true })).toBeChecked();
+  await canvas.getByRole("button", { name: "Review check-in" }).click();
+  await expect(canvas.locator("#selection")).toHaveText("red");
+  await canvas.getByLabel("Hard day", { exact: true }).focus();
+  await page.keyboard.press("ArrowUp");
+  await page.waitForTimeout(350);
+  await expect(canvas.getByLabel("Okay day", { exact: true })).toBeChecked();
+});
+
+for (const width of [390, 1440])
+  test(`Ask dates use full ordinal labels while ISO form values survive at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const artifact = {
+      css: defaultArtifact.css + "#date{text-transform:uppercase}",
+      html: '<h1 id="date">2026-12-30</h1><p id="range">2026-12-29 – 2026-12-30</p><p id="helper"></p><svg role="img" aria-label="Moods on 2026-12-30" viewBox="0 0 500 40"><text y="25">30 Dec 2026</text></svg><form><label for="machine">Choose day</label><input id="machine" type="date" value="2026-12-30"><label for="note">A generated note</label><textarea id="note">On 2026-12-30</textarea><button>Review date</button></form><code>2026-12-30</code><p data-jus-verbatim>Literal note: 2026-12-30</p>',
+      jsFunctions:
+        "document.getElementById('helper').textContent=Websandbox.formatDate('2026-12-30');document.querySelector('form').onsubmit=async e=>{e.preventDefault();await Websandbox.connection.remote.proposeChange({action:'create',day:document.getElementById('machine').value,mood:'amber',note:document.getElementById('note').value})}",
+      jsExpressions: [],
+    };
+    const { calls } = await account(page, artifact, { seeded: true });
+    await page
+      .getByRole("button", { name: "Allow journal sharing with OpenAI" })
+      .click();
+    await openSaved(page);
+    const canvas = page.frameLocator('iframe[title="Ask jus. canvas"]');
+    const full = "Wednesday, 30th December 2026";
+    await expect(canvas.getByRole("heading", { name: full })).toBeVisible();
+    await expect(canvas.locator("#helper")).toHaveText(full);
+    await expect(canvas.locator("#date")).toHaveCSS("text-transform", "none");
+    await expect(canvas.locator("#range")).toHaveText(
+      `Tuesday, 29th December 2026 – ${full}`,
+    );
+    await expect(
+      canvas.getByRole("img", { name: `Moods on ${full}` }),
+    ).toBeVisible();
+    await expect(canvas.locator("svg text")).toHaveText(full);
+    await expect(canvas.getByLabel("Choose day")).toHaveValue("2026-12-30");
+    await expect(canvas.getByLabel("A generated note")).toHaveValue(
+      "On 2026-12-30",
+    );
+    await expect(canvas.locator("code")).toHaveText("2026-12-30");
+    await expect(canvas.locator("[data-jus-verbatim]")).toHaveText(
+      "Literal note: 2026-12-30",
+    );
+    await canvas.getByRole("button", { name: "Review date" }).click();
+    const confirmation = page.getByRole("dialog", {
+      name: "Confirm journal change",
+    });
+    await expect(confirmation.getByText(full, { exact: true })).toBeVisible();
+    expect(
+      calls.find((call) => call.action === "propose")?.proposal,
+    ).toMatchObject({ day: "2026-12-30", note: "On 2026-12-30" });
+    expect(calls.filter((call) => call.action === "confirm")).toHaveLength(0);
+  });

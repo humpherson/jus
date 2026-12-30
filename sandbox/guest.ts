@@ -1,6 +1,7 @@
 // This entire bundle executes INSIDE QuickJS, never in the browser/worker's
 // JavaScript realm. LinkeDOM's defaultView can only see the interpreter globals.
 import { parseHTML, HTMLInputElement, HTMLSelectElement } from "linkedom";
+import { formatAskDate } from "../ask/date-format";
 
 declare const __hostCall: (name: string, args: string) => Promise<string>;
 const dom = parseHTML("<!doctype html><html><head></head><body></body></html>");
@@ -19,6 +20,19 @@ for (const key of [
 globals.window = globalThis;
 globals.self = globalThis;
 globals.document = document;
+// LinkeDOM parses fieldsets/optgroups as generic HTMLElements. Without this
+// fallback, assigning .disabled only creates an expando: the stale disabled
+// attribute reaches the browser and keeps every radio in the group locked.
+// Concrete controls retain their existing, more-specific property descriptors.
+Object.defineProperty(dom.HTMLElement.prototype, "disabled", {
+  get() {
+    return this.hasAttribute("disabled");
+  },
+  set(value) {
+    if (value) this.setAttribute("disabled", "");
+    else this.removeAttribute("disabled");
+  },
+});
 Object.defineProperty(HTMLInputElement.prototype, "checked", {
   get() {
     return this.hasAttribute("checked");
@@ -46,6 +60,7 @@ Object.defineProperty(HTMLSelectElement.prototype, "value", {
 });
 globals.console = Object.freeze({ log() {}, warn() {}, error() {} });
 globals.Websandbox = Object.freeze({
+  formatDate: formatAskDate,
   connection: Object.freeze({
     remote: Object.freeze({
       getContext: (args: unknown = {}) =>

@@ -19,7 +19,8 @@ import { logoUrl } from "../brand";
 import { Library } from "./Library";
 import { useConversationScroll } from "./useConversationScroll";
 import { Dialog } from "../components/Dialog";
-import { moods, pretty, todayKey } from "../domain/journal";
+import { moods, todayKey } from "../domain/journal";
+import { formatAskDate } from "../../ask/date-format";
 import {
   proposalSchema,
   querySchema,
@@ -804,7 +805,7 @@ export default function AskPage({
           <h2>
             Confirm {intent.operation === "delete" ? "removal" : "check-in"}
           </h2>
-          <p>{pretty(intent.day)}</p>
+          <p>{formatAskDate(intent.day)}</p>
           {intent.previous && (
             <div className="ask-confirm-entry">
               <h3>Currently recorded</h3>
