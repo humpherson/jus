@@ -82,6 +82,7 @@ export class AskAgent extends AbstractAgent {
       threadId: input.threadId,
       runId: input.runId,
     } as BaseEvent);
+    let needsView = !!g.design;
     for (let call = 0; call < 3; call++) {
       g.signal.throwIfAborted();
       // One UTF-8 byte is a conservative token upper bound for supported text.
@@ -102,6 +103,12 @@ export class AskAgent extends AbstractAgent {
           instructions,
           input: history,
           tools,
+          // Reserve the last allowed call for the missing canvas. Earlier
+          // calls may still retrieve additional journal pages when needed.
+          tool_choice:
+            needsView && !g.artifact && call === 2
+              ? { type: "function", name: "generateSandboxedUi" }
+              : "auto",
           store: false,
           // Stateless tool continuations need the provider's opaque context.
           include: ["reasoning.encrypted_content"],
@@ -202,6 +209,7 @@ export class AskAgent extends AbstractAgent {
             output: "View generated. No journal changes have been saved.",
           });
         } else if (item.name === "getJournal") {
+          needsView = true;
           const result = await g.query(
             querySchema.parse(JSON.parse(item.arguments)),
           );
@@ -213,7 +221,7 @@ export class AskAgent extends AbstractAgent {
           queried = true;
         } else throw new Error("Unknown tool");
       }
-      if (!queried) {
+      if (!queried && (!needsView || g.artifact)) {
         emit({
           type: EventType.RUN_FINISHED,
           threadId: input.threadId,

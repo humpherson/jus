@@ -11,16 +11,33 @@ const thread = "10000000-0000-4000-8000-000000000001";
 const consent = "20000000-0000-4000-8000-000000000001";
 
 function completed(output: OpenAI.Responses.ResponseOutputItem[]) {
+  const events: unknown[] = output.flatMap((item, index) =>
+    item.type === "function_call" && item.name === "generateSandboxedUi"
+      ? [
+          {
+            type: "response.output_item.added",
+            output_index: index,
+            item: { ...item, arguments: "" },
+          },
+          {
+            type: "response.function_call_arguments.delta",
+            output_index: index,
+            delta: item.arguments,
+          },
+        ]
+      : [],
+  );
+  events.push({
+    type: "response.completed",
+    response: {
+      id: "response_fixture",
+      status: "completed",
+      output,
+      usage: { input_tokens: 100, output_tokens: 20, total_tokens: 120 },
+    },
+  });
   return new Response(
-    `data: ${JSON.stringify({
-      type: "response.completed",
-      response: {
-        id: "response_fixture",
-        status: "completed",
-        output,
-        usage: { input_tokens: 100, output_tokens: 20, total_tokens: 120 },
-      },
-    })}\n\n`,
+    events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
     { headers: { "Content-Type": "text/event-stream" } },
   );
 }
@@ -59,7 +76,24 @@ it("replays all response items in order before journal tool results without expo
   const requests: OpenAI.Responses.ResponseCreateParamsStreaming[] = [];
   const fetcher = vi.fn(async (_url: unknown, init?: RequestInit) => {
     requests.push(JSON.parse(String(init?.body)));
-    return completed(requests.length === 1 ? previous : []);
+    return completed(
+      requests.length === 1
+        ? previous
+        : [
+            {
+              type: "function_call",
+              id: "fc_view",
+              call_id: "call_view",
+              name: "generateSandboxedUi",
+              arguments: JSON.stringify({
+                css: "",
+                html: "<h1>Synthetic view</h1>",
+                jsFunctions: "",
+                jsExpressions: [],
+              }),
+            },
+          ],
+    );
   });
   const query = vi.fn(async () => ({ entries: [] }));
   const g: GenerationContext = {

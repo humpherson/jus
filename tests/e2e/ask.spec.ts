@@ -30,6 +30,19 @@ for (const width of [320, 390, 768, 1440])
     await expect(
       page.getByText("Here is your personalised view."),
     ).toBeVisible();
+    const conversation = page.getByRole("region", {
+      name: "Conversation",
+      exact: true,
+    });
+    await expect(
+      conversation.getByRole("heading", { name: "Your journal summary" }),
+    ).toBeVisible();
+    await expect(
+      conversation.getByRole("columnheader", { name: "Scope" }),
+    ).toBeVisible();
+    await expect(
+      conversation.getByRole("cell", { name: "Synthetic period" }),
+    ).toBeVisible();
     if (width <= 680)
       await page.getByRole("tab", { name: "View", exact: true }).click();
     const canvas = page.frameLocator('iframe[title="Ask jus. canvas"]');

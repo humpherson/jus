@@ -176,9 +176,23 @@ a.brand{text-decoration:none}
 .ask-toolbar .outline-button { width:auto; flex:0 0 auto; justify-content:center; padding:12px 16px; }
 .ask-workspace { display:grid; grid-template-columns:minmax(270px,.85fr) minmax(300px,1.15fr); gap:20px; align-items:stretch; }
 .ask-chat,.ask-view { min-width:0; padding:0; overflow:hidden; display:flex; flex-direction:column; min-height:600px; }
-.ask-messages { padding:24px; overflow:auto; height:440px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.ask-messages { padding:24px; overflow:auto; height:440px; overflow-wrap:anywhere; }
 .ask-turn { margin-bottom:24px; line-height:1.65; }
-.ask-question { padding:14px 18px; border-radius:18px; background:var(--blue-light,#e6f0fb); margin-bottom:18px; font-weight:650; }
+.ask-answer { white-space:normal; }
+.ask-answer :is(p,ul,ol,blockquote,pre,.ask-table-scroll) { margin:0 0 16px; }
+.ask-answer :is(h3,h4,h5,h6) { margin:18px 0 10px; font-size:1.08rem; line-height:1.4; color:var(--ink,#254c73); }
+.ask-answer :is(ul,ol) { padding-left:24px; }
+.ask-answer ul { list-style:disc; }
+.ask-answer ol { list-style:decimal; }
+.ask-answer blockquote { padding-left:14px; border-left:3px solid #b9ccdf; }
+.ask-answer pre { overflow:auto; padding:12px; background:#f1f6fc; border-radius:10px; white-space:pre; }
+.ask-table-scroll { max-width:100%; overflow-x:auto; border:1px solid #dce5ef; border-radius:10px; }
+.ask-table-scroll:focus-visible { outline:2px solid #3678b4; outline-offset:2px; }
+.ask-answer table { width:100%; border-collapse:collapse; font-size:.9rem; }
+.ask-answer :is(th,td) { padding:10px 12px; text-align:left; border-bottom:1px solid #dce5ef; }
+.ask-answer th { background:#edf4fc; font-weight:650; }
+.ask-answer tr:last-child td { border-bottom:0; }
+.ask-question { white-space:pre-wrap; padding:14px 18px; border-radius:18px; background:var(--blue-light,#e6f0fb); margin-bottom:18px; font-weight:650; }
 .ask-empty { margin:auto; text-align:center; padding:40px 24px; color:var(--muted,#526b84); }
 .ask-empty svg { margin:0 auto 20px; }
 .ask-empty h2 { margin-bottom:16px; color:var(--ink,#254c73); }

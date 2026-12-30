@@ -27,6 +27,7 @@ import {
   type Intent,
 } from "./api";
 import { Canvas } from "./Canvas";
+import { Answer } from "./Answer";
 
 export default function AskPage({
   client,
@@ -433,6 +434,7 @@ export default function AskPage({
               id="ask-chat"
               aria-label="Conversation"
             >
+              <h2 className="sr-only">Conversation</h2>
               <div
                 className="ask-messages"
                 ref={scroll}
@@ -452,11 +454,7 @@ export default function AskPage({
                 {runs.map((r) => (
                   <article className="ask-turn" key={r.id}>
                     <p className="ask-question">{r.prompt}</p>
-                    {r.events
-                      .filter((e) => e.type === "TEXT_MESSAGE_CONTENT")
-                      .map((e, i) => (
-                        <span key={i}>{String(e.delta ?? "")}</span>
-                      ))}
+                    <Answer events={r.events} />
                     {r.status === "running" &&
                     Date.parse(r.deadline) > Date.now() ? (
                       <p className="secondary">Creating your response…</p>

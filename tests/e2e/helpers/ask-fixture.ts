@@ -80,7 +80,8 @@ export async function account(page: Page, artifact = defaultArtifact) {
                     {
                       type: "TEXT_MESSAGE_CONTENT",
                       messageId: "a",
-                      delta: "Here is your personalised view.",
+                      delta:
+                        "Here is your personalised view.\n\n### Your journal summary\n\n| Scope | Coverage |\n| --- | --- |\n| Synthetic period | Recorded days |",
                     },
                   ],
                   messages: [],
