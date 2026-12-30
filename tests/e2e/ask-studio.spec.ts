@@ -1,3 +1,4 @@
+import { animatedCheckInArtifact } from "./helpers/ask-animated-fixture";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import {
@@ -170,6 +171,13 @@ test("reading earlier messages survives polling, streaming, collapse and convers
   await expect(
     page.getByRole("button", { name: "Stop", exact: true }),
   ).toHaveCount(0);
+  const finishedReads = fixture.calls.filter(
+    (call) => call.action === "thread",
+  ).length;
+  await page.waitForTimeout(2100);
+  expect(fixture.calls.filter((call) => call.action === "thread")).toHaveLength(
+    finishedReads,
+  );
   await page
     .getByRole("button", { name: "New conversation", exact: true })
     .click();
@@ -307,4 +315,75 @@ test("exhausted AI turns leave saved views, refresh and drafting available", asy
       .getByText("1 recorded days", { exact: true }),
   ).toBeVisible();
   expect(calls.filter((call) => call.action === "generate")).toHaveLength(0);
+});
+
+test("a reopened completed animated check-in stays interactive without repeatedly downloading history", async ({
+  page,
+}) => {
+  const { calls } = await account(page, animatedCheckInArtifact, {
+    seeded: true,
+    deadline: "2000-01-01T00:00:00Z",
+  });
+  await allow(page);
+  await openConversation(page);
+  const canvas = page.frameLocator('iframe[title="Ask jus. canvas"]');
+  await expect(
+    canvas.getByRole("button", { name: "Review check-in" }),
+  ).toBeEnabled();
+  const source = await page
+    .locator('iframe[title="Ask jus. canvas"]')
+    .getAttribute("src");
+  await canvas.getByLabel("Good day", { exact: true }).check();
+  await canvas
+    .getByLabel("What stood out? (optional)")
+    .fill("Synthetic draft stays here");
+  const reads = calls.filter((call) => call.action === "thread").length;
+  const queries = calls.filter((call) => call.action === "query").length;
+  await page.waitForTimeout(9000);
+  expect(calls.filter((call) => call.action === "thread")).toHaveLength(reads);
+  expect(calls.filter((call) => call.action === "query")).toHaveLength(queries);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(canvas.getByLabel("Good day", { exact: true })).toBeChecked();
+  await expect(canvas.getByLabel("What stood out? (optional)")).toHaveValue(
+    "Synthetic draft stays here",
+  );
+  await expect(page.locator('iframe[title="Ask jus. canvas"]')).toHaveAttribute(
+    "src",
+    source!,
+  );
+  await canvas.getByRole("button", { name: "Review check-in" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Confirm journal change" }),
+  ).toBeVisible();
+  expect(calls.filter((call) => call.action === "propose")).toHaveLength(1);
+  expect(
+    calls.filter(
+      (call) => call.action === "generate" || call.action === "confirm",
+    ),
+  ).toHaveLength(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await openConversation(page);
+  await expect(
+    canvas.getByRole("button", { name: "Review check-in" }),
+  ).toBeEnabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(calls.filter((call) => call.action === "thread")).toHaveLength(
+    reads + 1,
+  );
+});
+
+test("a run past its generation deadline stops polling", async ({ page }) => {
+  const { calls } = await account(page, defaultArtifact, {
+    seeded: true,
+    status: "running",
+    deadline: "2000-01-01T00:00:00Z",
+  });
+  await allow(page);
+  await openConversation(page);
+  await expect(
+    page.getByText(/Generation stopped before completion/),
+  ).toBeVisible();
+  const reads = calls.filter((call) => call.action === "thread").length;
+  await page.waitForTimeout(2100);
+  expect(calls.filter((call) => call.action === "thread")).toHaveLength(reads);
 });

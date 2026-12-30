@@ -167,3 +167,89 @@ it("makes failure terminal, clears the frame and ignores late paints and bridge 
     vi.restoreAllMocks();
   }
 });
+
+it.each(["startup", "worker"])(
+  "pauses the %s watchdog during tab suspension but still stops a stalled view",
+  async (stage) => {
+    vi.useFakeTimers();
+    let visibility: DocumentVisibilityState = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(
+      () => visibility,
+    );
+    const worker = {
+      onmessage: null,
+      onerror: null,
+      postMessage: vi.fn(),
+      terminate: vi.fn(),
+    };
+    const port = {
+      onmessage: null as ((event: MessageEvent) => void) | null,
+      postMessage: vi.fn(),
+      close: vi.fn(),
+    };
+    vi.stubGlobal(
+      "Worker",
+      vi.fn(function () {
+        return worker;
+      }),
+    );
+    vi.stubGlobal(
+      "MessageChannel",
+      class {
+        port1 = port;
+        port2 = {};
+      },
+    );
+    const { unmount } = render(
+      <Canvas
+        artifact={{ html: "<h1>Suspended view</h1>" }}
+        complete
+        refreshKey={0}
+        bridge={vi.fn()}
+      />,
+    );
+    try {
+      const frame = screen.getByTitle("Ask jus. canvas") as HTMLIFrameElement;
+      vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(
+        () => {},
+      );
+      if (stage === "worker") {
+        const instance = new URL(frame.src).searchParams.get("instance");
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            source: frame.contentWindow,
+            origin: "null",
+            data: { type: "jus-ask-display-ready", instance },
+          }),
+        );
+        port.onmessage!({ data: { type: "ready" } } as MessageEvent);
+      }
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      await act(async () => {
+        visibility = "hidden";
+        document.dispatchEvent(new Event("visibilitychange"));
+        vi.advanceTimersByTime(20000);
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+      await act(async () => {
+        visibility = "visible";
+        document.dispatchEvent(new Event("visibilitychange"));
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(2001);
+      });
+      expect(screen.getByRole("alert")).toBeVisible();
+      expect(frame).toHaveAttribute("src", "about:blank");
+      if (stage === "worker") expect(worker.terminate).toHaveBeenCalledOnce();
+    } finally {
+      unmount();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  },
+);

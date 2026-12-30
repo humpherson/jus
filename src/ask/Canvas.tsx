@@ -49,6 +49,11 @@ export function Canvas({
       worker: Worker | undefined,
       channel: MessageChannel | undefined;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let startupPending = true,
+      startupRemaining = 8000,
+      startupArmedAt = Date.now(),
+      hiddenAt = document.visibilityState === "hidden" ? Date.now() : undefined;
     let nextOperation = 0,
       lastUserEvent = 0,
       pending = 0,
@@ -60,6 +65,7 @@ export function Canvas({
       clearInterval(heartbeat);
       operations.clear();
       window.removeEventListener("message", displayReady);
+      document.removeEventListener("visibilitychange", visibility);
       if (worker) {
         worker.onmessage = null;
         worker.onerror = null;
@@ -87,6 +93,47 @@ export function Canvas({
       operations.set(operation, Date.now());
       worker.postMessage({ ...data, operation });
     };
+    const armStartup = () => {
+      if (!startupPending || hiddenAt !== undefined) return;
+      startupArmedAt = Date.now();
+      timeout = setTimeout(fail, Math.max(0, startupRemaining));
+    };
+    const startHeartbeat = () => {
+      if (!worker || heartbeat !== undefined || hiddenAt !== undefined) return;
+      heartbeat = setInterval(() => {
+        if (
+          [...operations.values()].some((start) => Date.now() - start > 8000)
+        ) {
+          fail();
+          return;
+        }
+        send({ type: "ping" });
+      }, 1000);
+    };
+    function visibility() {
+      if (!alive) return;
+      if (document.visibilityState === "hidden") {
+        if (hiddenAt !== undefined) return;
+        hiddenAt = Date.now();
+        if (startupPending) {
+          startupRemaining -= hiddenAt - startupArmedAt;
+          clearTimeout(timeout);
+          timeout = undefined;
+        }
+        clearInterval(heartbeat);
+        heartbeat = undefined;
+      } else if (hiddenAt !== undefined) {
+        const now = Date.now(),
+          paused = now - hiddenAt;
+        // Browser suspension is not interpreter CPU time. Retain the active
+        // time already spent and every pending operation, including mount.
+        for (const [id, start] of operations)
+          operations.set(id, start < hiddenAt ? start + paused : now);
+        hiddenAt = undefined;
+        armStartup();
+        startHeartbeat();
+      }
+    }
     const mount = () => {
       if (!alive || connected) return;
       connected = true;
@@ -97,7 +144,9 @@ export function Canvas({
         if (!alive) return;
         if (data?.type === "ready" && !started) {
           started = true;
+          startupPending = false;
           clearTimeout(timeout);
+          timeout = undefined;
           if (!complete) {
             port.postMessage({
               type: "paint",
@@ -175,17 +224,7 @@ export function Canvas({
             }
           };
           send({ type: "mount", artifact, complete: true });
-          heartbeat = setInterval(() => {
-            if (
-              [...operations.values()].some(
-                (start) => Date.now() - start > 8000,
-              )
-            ) {
-              fail();
-              return;
-            }
-            send({ type: "ping" });
-          }, 1000);
+          startHeartbeat();
         } else if (data?.type === "event" && complete && worker) {
           const event = eventSchema.safeParse(data.event);
           if (!event.success || !Number.isSafeInteger(data.sequence)) return;
@@ -212,8 +251,9 @@ export function Canvas({
     }
     // iframe load events also occur for about:blank and stale navigations.
     // Only the trusted renderer can start this particular frame session.
-    const timeout = setTimeout(fail, 8000);
     window.addEventListener("message", displayReady);
+    document.addEventListener("visibilitychange", visibility);
+    armStartup();
     element.src = `/ask-sandbox.html?instance=${instance}`;
     return () => {
       alive = false;

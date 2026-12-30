@@ -79,6 +79,7 @@ export default function AskPage({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [threadRefreshKey, setThreadRefreshKey] = useState(0);
   const [intent, setIntent] = useState<Intent>();
   const [notice, setNotice] = useState("");
   const [nameDialog, setNameDialog] = useState<{
@@ -141,21 +142,32 @@ export default function AskPage({
   const running =
     latest?.status === "running" && Date.parse(latest.deadline) > Date.now();
   useEffect(() => {
-    if (!thread) return;
+    if (!thread || !state?.consent?.enabled) return;
     let active = true,
       loading = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const current = ++generation.current;
     const controller = new AbortController();
     request.current = controller;
     async function refresh() {
       if (loading) return;
+      clearTimeout(timer);
       loading = true;
       try {
         const result = await api.call<RunRecord[]>(
           { action: "thread", id: thread },
           controller.signal,
         );
-        if (active && current === generation.current) setRuns(result);
+        if (active && current === generation.current) {
+          setRuns(result);
+          const last = result.at(-1);
+          if (
+            last?.status === "running" &&
+            Date.parse(last.deadline) > Date.now() &&
+            document.visibilityState === "visible"
+          )
+            timer = setTimeout(() => void refresh(), 1000);
+        }
       } catch {
         if (active)
           setError("Conversation could not refresh. Reopen it to reconnect.");
@@ -164,15 +176,18 @@ export default function AskPage({
       }
     }
     void refresh();
-    const timer = setInterval(() => {
+    const visibility = () => {
+      clearTimeout(timer);
       if (document.visibilityState === "visible") void refresh();
-    }, 1000);
+    };
+    document.addEventListener("visibilitychange", visibility);
     return () => {
       active = false;
       controller.abort();
-      clearInterval(timer);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visibility);
     };
-  }, [thread, api]);
+  }, [thread, api, threadRefreshKey, state?.consent?.enabled]);
   const work = useCallback(async (fn: () => Promise<void>) => {
     if (pendingRef.current) return;
     pendingRef.current = true;
@@ -230,6 +245,7 @@ export default function AskPage({
       setPrompt("");
       setView(undefined);
       setRuns(await api.call<RunRecord[]>({ action: "thread", id }));
+      setThreadRefreshKey((key) => key + 1);
       await load();
     });
   }
@@ -316,6 +332,7 @@ export default function AskPage({
       setTab("view");
     } else {
       setThread(id);
+      setThreadRefreshKey((key) => key + 1);
       setRuns([]);
       setView(undefined);
       setChatOpen(true);
@@ -408,7 +425,15 @@ export default function AskPage({
       {error && (
         <div role="alert" className="studio-banner studio-error">
           {error}
-          <button className="text-btn" onClick={() => void work(load)}>
+          <button
+            className="text-btn"
+            onClick={() =>
+              void work(async () => {
+                await load();
+                setThreadRefreshKey((key) => key + 1);
+              })
+            }
+          >
             Retry
           </button>
         </div>

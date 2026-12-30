@@ -20,6 +20,7 @@ export async function account(
     answer?: string;
     remainingTurns?: number;
     status?: "running" | "complete";
+    deadline?: string;
   } = {},
 ) {
   const user = {
@@ -99,7 +100,9 @@ export async function account(
                   messages: [],
                   artifact: status === "complete" ? artifact : null,
                   created_at: new Date().toISOString(),
-                  deadline: new Date(Date.now() + 90000).toISOString(),
+                  deadline:
+                    options.deadline ??
+                    new Date(Date.now() + 90000).toISOString(),
                 },
               ]
             : [];
