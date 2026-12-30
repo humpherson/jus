@@ -185,6 +185,58 @@ test("library search, rename, open and confirmed deletion use existing private r
   page,
 }) => {
   const { calls } = await account(page, defaultArtifact, { seeded: true });
+  // Hold the state refresh after a mutation so dialog cleanup/animation frames
+  // finish while the Library trigger is still disabled. This reproduces CI's
+  // slower reload deterministically rather than relying on machine timing.
+  let mutation = false;
+  let reload:
+    | {
+        started: boolean;
+        wait: Promise<void>;
+        release: () => void;
+      }
+    | undefined;
+  function holdReload() {
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const next = { started: false, wait, release };
+    reload = next;
+    return next;
+  }
+  await page.route("**/functions/v1/ask-jus", async (route) => {
+    const action = route.request().postDataJSON()?.action;
+    if (action === "rename" || action === "delete") mutation = true;
+    if (action === "state" && mutation && reload) {
+      const pending = reload;
+      reload = undefined;
+      mutation = false;
+      pending.started = true;
+      await pending.wait;
+    }
+    await route.fallback();
+  });
+  async function finishReload(pending: ReturnType<typeof holdReload>) {
+    try {
+      await expect.poll(() => pending.started).toBe(true);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Open library" }),
+      ).toBeDisabled();
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          }),
+      );
+    } finally {
+      pending.release();
+    }
+    await expect(
+      page.getByRole("button", { name: "Open library" }),
+    ).toBeFocused();
+  }
   await allow(page);
   await page.getByRole("button", { name: "Open library" }).click();
   await page.getByRole("tab", { name: /^Conversations/ }).focus();
@@ -201,10 +253,9 @@ test("library search, rename, open and confirmed deletion use existing private r
     .getByRole("dialog", { name: "Rename", exact: true })
     .getByLabel("Name", { exact: true })
     .fill("Weekly lens");
+  const renameReload = holdReload();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Open library" }),
-  ).toBeFocused();
+  await finishReload(renameReload);
   await openSaved(page, "Weekly lens");
   await expect(page.locator("#ask-canvas-title")).toHaveText("Weekly lens");
   await page.getByRole("button", { name: "Open library" }).click();
@@ -212,15 +263,20 @@ test("library search, rename, open and confirmed deletion use existing private r
     .getByRole("button", { name: "Delete Weekly lens", exact: true })
     .click();
   await page.getByRole("button", { name: "Keep it", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Open library" }),
+  ).toBeFocused();
   expect(calls.filter((call) => call.action === "delete")).toHaveLength(0);
   await page.getByRole("button", { name: "Open library" }).click();
   await page
     .getByRole("button", { name: "Delete Weekly lens", exact: true })
     .click();
+  const deleteReload = holdReload();
   await page
     .getByRole("dialog", { name: "Delete saved view", exact: true })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
+  await finishReload(deleteReload);
   await expect(page.locator("#ask-canvas-title")).toHaveText("Your canvas");
   expect(calls.filter((call) => call.action === "delete")).toHaveLength(1);
 });

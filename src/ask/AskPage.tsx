@@ -87,6 +87,23 @@ export default function AskPage({
     id: string;
   }>();
   const [name, setName] = useState("");
+  const restoreLibraryFocus = useRef(false);
+  useEffect(() => {
+    // Closing a mutation dialog can precede its state reload. Wait for the
+    // trigger to be enabled and native dialog cleanup to finish before focusing.
+    if (
+      !restoreLibraryFocus.current ||
+      busy ||
+      libraryOpen ||
+      nameDialog ||
+      deleteDialog
+    )
+      return;
+    const button = libraryButton.current;
+    if (!button || button.disabled) return;
+    restoreLibraryFocus.current = false;
+    button.focus();
+  }, [busy, libraryOpen, nameDialog, deleteDialog]);
   const alive = useRef(true),
     generation = useRef(0),
     request = useRef<AbortController | null>(null);
@@ -308,12 +325,12 @@ export default function AskPage({
     setLibraryOpen(false);
   }
   function closeNameDialog() {
+    restoreLibraryFocus.current = true;
     setNameDialog(undefined);
-    requestAnimationFrame(() => libraryButton.current?.focus());
   }
   function closeDeleteDialog() {
+    restoreLibraryFocus.current = true;
     setDeleteDialog(undefined);
-    requestAnimationFrame(() => libraryButton.current?.focus());
   }
   return (
     <main
