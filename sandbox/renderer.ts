@@ -199,6 +199,7 @@ window.addEventListener("message", (event) => {
       port?.postMessage({ type: "painted" });
     } catch {
       root.textContent = "This view could not be displayed.";
+      port?.postMessage({ type: "display-error" });
     }
   };
   port.start();

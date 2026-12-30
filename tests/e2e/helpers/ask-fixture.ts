@@ -21,6 +21,8 @@ export async function account(
     remainingTurns?: number;
     status?: "running" | "complete";
     deadline?: string;
+    threadName?: string;
+    viewName?: string;
   } = {},
 ) {
   const user = {
@@ -43,8 +45,8 @@ export async function account(
     options.answer ??
     "Here is your personalised view.\n\n### Your journal summary\n\n| Scope | Coverage |\n| --- | --- |\n| Synthetic period | Recorded days |";
   let status = options.status ?? "complete";
-  let savedName = "My saved view",
-    threadName = "My reflection";
+  let savedName = options.viewName ?? "My saved view",
+    threadName = options.threadName ?? "My reflection";
   const calls: Record<string, unknown>[] = [];
   await page.route(`${e2eEnvironment.VITE_SUPABASE_URL}/**`, async (route) => {
     const req = route.request(),

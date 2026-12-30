@@ -286,6 +286,23 @@ a.brand{text-decoration:none}
 .ask-library-open small { display:block; margin-top:5px; color:#48637e; font-size:11px; }
 .ask-library-open>svg { flex-shrink:0; color:#7096b8; }
 .ask-library-empty { text-align:center; padding:42px 10px; font-size:14px; color:#5c7892; }
+.ask-delete-confirm.native-dialog { position:fixed; width:calc(100% - 32px); max-width:520px; margin:auto; inset:0; padding:32px; border-radius:24px; max-height:90dvh; }
+.ask-delete-confirm .sheet-handle { display:none; }
+.ask-delete-confirm h2 { font-size:28px; line-height:1.2; letter-spacing:-.6px; padding-right:48px; }
+.ask-delete-confirm .modal-close { width:44px; height:44px; right:20px; top:20px; }
+.ask-delete-name { margin:22px 0 14px; padding:14px 16px; border-radius:12px; background:#f1f6fd; color:#294966; font-size:15px; line-height:1.6; overflow-wrap:anywhere; }
+.ask-delete-description { color:#526d87; font-size:14px; line-height:1.65; }
+.ask-delete-actions { display:flex; align-items:stretch; justify-content:flex-end; gap:12px; margin-top:26px; }
+.ask-delete-actions>button { min-height:44px; min-width:110px; font-size:14px; border-radius:12px; padding:12px 18px; }
+.ask-delete-cancel { border:1px solid #b9cde2; background:#fff; color:#315e87; font-weight:650; }
+.ask-delete-cancel:hover:not(:disabled) { background:#edf4fc; }
+.ask-delete-cancel:disabled { opacity:.45; }
+@media(max-width:600px) {
+  .ask-delete-confirm.native-dialog { width:calc(100% - 24px); padding:24px; border-radius:22px; }
+  .ask-delete-confirm h2 { font-size:25px; }
+  .ask-delete-confirm .modal-close { right:12px; top:14px; }
+  .ask-delete-actions>button { flex:1; min-width:0; }
+}
 .ask-confirm-entry { margin:16px 0; padding:16px; border-radius:16px; background:#edf4fc; white-space:pre-wrap; overflow-wrap:anywhere; }
 .ask-confirm-entry h3 { font-size:14px; margin-bottom:8px; }
 @keyframes studio-pulse { 50% { opacity:.35; } }
@@ -335,3 +352,9 @@ a.brand{text-decoration:none}
   .ask-library-open strong { font-size:13px; }
 }
 @media(prefers-reduced-motion:reduce) { .ask-studio *, .ask-library * { animation:none!important; transition:none!important; } }
+
+.ask-canvas-loading { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; color:#466687; background:#f7faff; font-size:14px; z-index:1; }
+.ask-canvas-loading>span:last-child { position:absolute; top:calc(50% + 32px); }
+.ask-canvas-spinner { width:36px; height:36px; border:3px solid #dbe8f7; border-top-color:#3276b5; border-radius:50%; animation:ask-canvas-spin .8s linear infinite; }
+@keyframes ask-canvas-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { .ask-canvas-spinner { animation:none; } }

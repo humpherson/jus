@@ -82,6 +82,14 @@ it("accepts only the current trusted frame handshake and connects once", async (
     channels[0].port1.onmessage!({ data: { type: "ready" } } as MessageEvent);
     channels[0].port1.onmessage!({ data: { type: "ready" } } as MessageEvent);
     expect(WorkerMock).toHaveBeenCalledOnce();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your view…");
+    act(() =>
+      channels[0].port1.onmessage!({
+        data: { type: "painted" },
+      } as MessageEvent),
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(frame).toHaveAttribute("aria-busy", "false");
   } finally {
     unmount();
     vi.unstubAllGlobals();
@@ -141,6 +149,7 @@ it("makes failure terminal, clears the frame and ignores late paints and bridge 
       }),
     );
     port.onmessage!({ data: { type: "ready" } } as MessageEvent);
+    expect(screen.getByRole("status")).toBeVisible();
     const receive = worker.onmessage!;
     const pending = receive({
       data: { type: "call", id: 1, name: "getContext", args: {} },
@@ -154,6 +163,7 @@ it("makes failure terminal, clears the frame and ignores late paints and bridge 
       resolve({ today: "2026-01-01" });
       await pending;
     });
+    expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("alert")).toBeVisible();
     expect(frame).toHaveAttribute("src", "about:blank");
     expect(worker.terminate).toHaveBeenCalledOnce();

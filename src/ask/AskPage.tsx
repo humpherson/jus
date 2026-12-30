@@ -36,7 +36,7 @@ import {
   type RunRecord,
   type Intent,
 } from "./api";
-import { Canvas } from "./Canvas";
+import { Canvas, CanvasLoading } from "./Canvas";
 import { Answer } from "./Answer";
 
 export default function AskPage({
@@ -69,6 +69,7 @@ export default function AskPage({
     name: string;
   }>();
   const libraryButton = useRef<HTMLButtonElement>(null);
+  const librarySearch = useRef<HTMLInputElement>(null);
   const promptInput = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const query = window.matchMedia("(min-width: 1024px)");
@@ -80,6 +81,8 @@ export default function AskPage({
     [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [threadRefreshKey, setThreadRefreshKey] = useState(0);
+  const [threadLoading, setThreadLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [intent, setIntent] = useState<Intent>();
   const [notice, setNotice] = useState("");
   const [nameDialog, setNameDialog] = useState<{
@@ -91,19 +94,13 @@ export default function AskPage({
   const restoreLibraryFocus = useRef(false);
   useEffect(() => {
     // Closing a mutation dialog can precede its state reload. Wait for the
-    // trigger to be enabled and native dialog cleanup to finish before focusing.
-    if (
-      !restoreLibraryFocus.current ||
-      busy ||
-      libraryOpen ||
-      nameDialog ||
-      deleteDialog
-    )
+    // destination to be enabled and native dialog cleanup to finish before focusing.
+    if (!restoreLibraryFocus.current || busy || nameDialog || deleteDialog)
       return;
-    const button = libraryButton.current;
-    if (!button || button.disabled) return;
+    const target = libraryOpen ? librarySearch.current : libraryButton.current;
+    if (!target || target.disabled) return;
     restoreLibraryFocus.current = false;
-    button.focus();
+    target.focus();
   }, [busy, libraryOpen, nameDialog, deleteDialog]);
   const alive = useRef(true),
     generation = useRef(0),
@@ -172,6 +169,7 @@ export default function AskPage({
         if (active)
           setError("Conversation could not refresh. Reopen it to reconnect.");
       } finally {
+        if (active && current === generation.current) setThreadLoading(false);
         loading = false;
       }
     }
@@ -225,28 +223,33 @@ export default function AskPage({
     const question = prompt.trim();
     conversation.jumpToLatest();
     await work(async () => {
-      let id = thread;
-      if (!id) {
-        const t = await api.call<{ id: string }>({
-          action: "createThread",
-          name: question.slice(0, 80),
+      setSubmitting(true);
+      try {
+        let id = thread;
+        if (!id) {
+          const t = await api.call<{ id: string }>({
+            action: "createThread",
+            name: question.slice(0, 80),
+          });
+          id = t.id;
+          setThread(id);
+          setRuns([]);
+        }
+        await api.call({
+          action: "generate",
+          threadId: id,
+          prompt: question,
+          ...(view ? { viewId: view.id } : {}),
         });
-        id = t.id;
-        setThread(id);
-        setRuns([]);
+        if (!alive.current) return;
+        setPrompt("");
+        setView(undefined);
+        setRuns(await api.call<RunRecord[]>({ action: "thread", id }));
+        setThreadRefreshKey((key) => key + 1);
+        await load();
+      } finally {
+        if (alive.current) setSubmitting(false);
       }
-      await api.call({
-        action: "generate",
-        threadId: id,
-        prompt: question,
-        ...(view ? { viewId: view.id } : {}),
-      });
-      if (!alive.current) return;
-      setPrompt("");
-      setView(undefined);
-      setRuns(await api.call<RunRecord[]>({ action: "thread", id }));
-      setThreadRefreshKey((key) => key + 1);
-      await load();
     });
   }
   const preview = useMemo(
@@ -318,6 +321,7 @@ export default function AskPage({
     requestAnimationFrame(() => promptInput.current?.focus());
   }
   function newConversation() {
+    setThreadLoading(false);
     setThread(undefined);
     setRuns([]);
     setView(undefined);
@@ -326,6 +330,7 @@ export default function AskPage({
     focusComposer();
   }
   function openItem(kind: "thread" | "view", id: string) {
+    setThreadLoading(kind === "thread");
     if (kind === "view") {
       setView(state?.views.find((item) => item.id === id));
       setRefreshKey((key) => key + 1);
@@ -346,7 +351,6 @@ export default function AskPage({
     setNameDialog(undefined);
   }
   function closeDeleteDialog() {
-    restoreLibraryFocus.current = true;
     setDeleteDialog(undefined);
   }
   return (
@@ -628,7 +632,12 @@ export default function AskPage({
                 </p>
               )}
               <div className="studio-canvas-surface">
-                {enabled && artifact && artifact.html ? (
+                {enabled &&
+                (submitting ||
+                  threadLoading ||
+                  (running && !artifact?.html)) ? (
+                  <CanvasLoading />
+                ) : enabled && artifact && artifact.html ? (
                   <Canvas
                     artifact={artifact}
                     complete={complete}
@@ -959,7 +968,12 @@ export default function AskPage({
           selectedThread={thread}
           selectedView={view?.id}
           busy={busy || !!running}
-          close={() => setLibraryOpen(false)}
+          searchRef={librarySearch}
+          error={error}
+          close={() => {
+            restoreLibraryFocus.current = true;
+            setLibraryOpen(false);
+          }}
           open={openItem}
           rename={(kind, item) => {
             setLibraryOpen(false);
@@ -967,7 +981,7 @@ export default function AskPage({
             setNameDialog({ action: "rename", kind, id: item.id });
           }}
           remove={(kind, item) => {
-            setLibraryOpen(false);
+            setError("");
             setDeleteDialog({ kind, ...item });
           }}
         />
@@ -977,50 +991,81 @@ export default function AskPage({
           title={`Delete ${deleteDialog.kind === "view" ? "saved view" : "conversation"}`}
           close={closeDeleteDialog}
           busy={busy}
+          className="ask-delete-confirm"
+          describedBy="ask-delete-details"
         >
           <h2>Let this one go?</h2>
-          <p>
-            Delete “{deleteDialog.name}”?{" "}
-            {deleteDialog.kind === "thread"
-              ? "This removes its conversation history."
-              : "Your journal and conversation stay as they are."}
-          </p>
-          <button
-            className="primary-button"
-            disabled={busy}
-            onClick={() =>
-              void work(async () => {
-                await api.call({
-                  action: "delete",
-                  kind: deleteDialog.kind,
-                  id: deleteDialog.id,
-                });
-                if (
-                  deleteDialog.kind === "view" &&
-                  view?.id === deleteDialog.id
-                )
-                  setView(undefined);
-                if (
-                  deleteDialog.kind === "thread" &&
-                  thread === deleteDialog.id
-                ) {
-                  setThread(undefined);
-                  setRuns([]);
-                }
-                closeDeleteDialog();
-                await load();
-              })
-            }
-          >
-            Delete
-          </button>
-          <button
-            className="text-btn"
-            disabled={busy}
-            onClick={closeDeleteDialog}
-          >
-            Keep it
-          </button>
+          <div id="ask-delete-details">
+            <p className="ask-delete-name">“{deleteDialog.name}”</p>
+            <p className="ask-delete-description">
+              {deleteDialog.kind === "thread"
+                ? "Deleting this conversation removes its history."
+                : "Deleting this saved view keeps your journal and conversation."}
+            </p>
+          </div>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <div className="ask-delete-actions">
+            <button
+              className="ask-delete-cancel"
+              disabled={busy}
+              onClick={closeDeleteDialog}
+            >
+              Keep it
+            </button>
+            <button
+              className="primary-button"
+              disabled={busy}
+              onClick={() =>
+                void work(async () => {
+                  await api.call({
+                    action: "delete",
+                    kind: deleteDialog.kind,
+                    id: deleteDialog.id,
+                  });
+                  setState((current) =>
+                    current
+                      ? {
+                          ...current,
+                          threads:
+                            deleteDialog.kind === "thread"
+                              ? current.threads.filter(
+                                  (item) => item.id !== deleteDialog.id,
+                                )
+                              : current.threads,
+                          views:
+                            deleteDialog.kind === "view"
+                              ? current.views.filter(
+                                  (item) => item.id !== deleteDialog.id,
+                                )
+                              : current.views,
+                        }
+                      : current,
+                  );
+                  if (
+                    deleteDialog.kind === "view" &&
+                    view?.id === deleteDialog.id
+                  )
+                    setView(undefined);
+                  if (
+                    deleteDialog.kind === "thread" &&
+                    thread === deleteDialog.id
+                  ) {
+                    setThread(undefined);
+                    setRuns([]);
+                  }
+                  restoreLibraryFocus.current = true;
+                  closeDeleteDialog();
+                  await load();
+                })
+              }
+            >
+              {busy ? "Deleting…" : "Delete"}
+            </button>
+          </div>
         </Dialog>
       )}
     </main>

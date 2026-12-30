@@ -22,6 +22,15 @@ const eventSchema = z
   })
   .strict();
 
+export function CanvasLoading() {
+  return (
+    <div className="ask-canvas-loading" role="status">
+      <span className="ask-canvas-spinner" aria-hidden="true" />
+      <span>Loading your view…</span>
+    </div>
+  );
+}
+
 export function Canvas({
   artifact,
   complete,
@@ -36,6 +45,7 @@ export function Canvas({
   const frame = useRef<HTMLIFrameElement>(null),
     bridgeRef = useRef(bridge);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     bridgeRef.current = bridge;
   }, [bridge]);
@@ -43,6 +53,7 @@ export function Canvas({
     const element = frame.current;
     if (!element) return;
     setFailed(false);
+    setLoading(true);
     const instance = crypto.randomUUID();
     let alive = true,
       connected = false,
@@ -86,6 +97,7 @@ export function Canvas({
       // No late worker paint or bridge response may revive a failed session.
       element.src = "about:blank";
       setFailed(true);
+      setLoading(false);
     };
     const send = (data: Record<string, unknown>) => {
       if (!worker || !alive) return;
@@ -142,7 +154,11 @@ export function Canvas({
       let started = false;
       port.onmessage = ({ data }) => {
         if (!alive) return;
-        if (data?.type === "ready" && !started) {
+        if (data?.type === "painted" && started) {
+          setLoading(false);
+        } else if (data?.type === "display-error" && started) {
+          fail();
+        } else if (data?.type === "ready" && !started) {
           started = true;
           startupPending = false;
           clearTimeout(timeout);
@@ -263,6 +279,7 @@ export function Canvas({
   }, [artifact, complete, refreshKey]);
   return (
     <>
+      {loading && <CanvasLoading />}
       {failed && (
         <p role="alert">
           This view stopped or exceeded its limits. Refresh the view to try
@@ -270,6 +287,7 @@ export function Canvas({
         </p>
       )}
       <iframe
+        aria-busy={loading}
         ref={frame}
         title="Ask jus. canvas"
         className="ask-canvas-frame"

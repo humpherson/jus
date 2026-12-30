@@ -225,12 +225,15 @@ test("library search, rename, open and confirmed deletion use existing private r
     }
     await route.fallback();
   });
-  async function finishReload(pending: ReturnType<typeof holdReload>) {
+  async function finishReload(
+    pending: ReturnType<typeof holdReload>,
+    inLibrary = false,
+  ) {
     try {
       await expect.poll(() => pending.started).toBe(true);
-      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByRole("dialog")).toHaveCount(inLibrary ? 1 : 0);
       await expect(
-        page.getByRole("button", { name: "Open library" }),
+        page.getByRole("button", { name: "Open library", includeHidden: true }),
       ).toBeDisabled();
       await page.evaluate(
         () =>
@@ -242,7 +245,9 @@ test("library search, rename, open and confirmed deletion use existing private r
       pending.release();
     }
     await expect(
-      page.getByRole("button", { name: "Open library" }),
+      inLibrary
+        ? page.getByLabel("Search library")
+        : page.getByRole("button", { name: "Open library" }),
     ).toBeFocused();
   }
   await allow(page);
@@ -272,10 +277,12 @@ test("library search, rename, open and confirmed deletion use existing private r
     .click();
   await page.getByRole("button", { name: "Keep it", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Open library" }),
+    page.getByRole("dialog", { name: "Your library" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Delete Weekly lens", exact: true }),
   ).toBeFocused();
   expect(calls.filter((call) => call.action === "delete")).toHaveLength(0);
-  await page.getByRole("button", { name: "Open library" }).click();
   await page
     .getByRole("button", { name: "Delete Weekly lens", exact: true })
     .click();
@@ -284,7 +291,13 @@ test("library search, rename, open and confirmed deletion use existing private r
     .getByRole("dialog", { name: "Delete saved view", exact: true })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
-  await finishReload(deleteReload);
+  await finishReload(deleteReload, true);
+  await expect(
+    page.getByRole("dialog", { name: "Your library" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open Weekly lens", exact: true }),
+  ).toHaveCount(0);
   await expect(page.locator("#ask-canvas-title")).toHaveText("Your canvas");
   expect(calls.filter((call) => call.action === "delete")).toHaveLength(1);
 });
@@ -386,4 +399,230 @@ test("a run past its generation deadline stops polling", async ({ page }) => {
   const reads = calls.filter((call) => call.action === "thread").length;
   await page.waitForTimeout(2100);
   expect(calls.filter((call) => call.action === "thread")).toHaveLength(reads);
+});
+
+for (const width of [320, 390, 1440]) {
+  for (const kind of ["thread", "view"] as const) {
+    test(`Library stays open after ${kind} deletion with clear confirmation spacing at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const name =
+        "A long synthetic title about reading, reflecting and a quiet afternoon together";
+      const { calls } = await account(page, defaultArtifact, {
+        seeded: true,
+        threadName: name,
+        viewName: name,
+      });
+      await allow(page);
+      await page.getByRole("button", { name: "Open library" }).click();
+      const library = page.locator('dialog[aria-label="Your library"]');
+      const tabName = kind === "view" ? /^Saved views/ : /^Conversations/;
+      await library.getByRole("tab", { name: tabName }).click();
+      await library.getByLabel("Search library").fill("synthetic");
+      const remove = library.getByRole("button", {
+        name: `Delete ${name}`,
+        exact: true,
+      });
+      await remove.click();
+      const confirmation = page.getByRole("dialog", {
+        name: kind === "view" ? "Delete saved view" : "Delete conversation",
+        exact: true,
+      });
+      await expect(library).toBeVisible();
+      await expect(confirmation).toHaveAttribute(
+        "aria-describedby",
+        "ask-delete-details",
+      );
+      await expect(confirmation.locator(".ask-delete-name")).toHaveText(
+        `“${name}”`,
+      );
+      const cancel = await confirmation
+        .getByRole("button", { name: "Keep it", exact: true })
+        .boundingBox();
+      const confirm = await confirmation
+        .getByRole("button", { name: "Delete", exact: true })
+        .boundingBox();
+      expect(confirm!.height).toBeGreaterThanOrEqual(44);
+      expect(cancel!.height).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(confirm!.y - cancel!.y)).toBeLessThan(1);
+      expect(confirm!.x - (cancel!.x + cancel!.width)).toBeGreaterThanOrEqual(
+        11,
+      );
+      expect(
+        await confirmation.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth,
+        ),
+      ).toBe(true);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      await page.screenshot({
+        path: `test-results/library-delete-${kind}-${width}.png`,
+      });
+      // Escape dismisses only the upper confirmation and returns to its row.
+      await page.keyboard.press("Escape");
+      await expect(confirmation).toHaveCount(0);
+      await expect(library).toBeVisible();
+      await expect(remove).toBeFocused();
+      await expect(library.getByLabel("Search library")).toHaveValue(
+        "synthetic",
+      );
+      expect(calls.filter((call) => call.action === "delete")).toHaveLength(0);
+      await remove.click();
+      await confirmation
+        .getByRole("button", { name: "Delete", exact: true })
+        .click();
+      await expect(confirmation).toHaveCount(0);
+      await expect(library).toBeVisible();
+      await expect(library.getByLabel("Search library")).toBeFocused();
+      await expect(library.getByLabel("Search library")).toHaveValue(
+        "synthetic",
+      );
+      await expect(library.getByRole("tab", { name: tabName })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await expect(
+        library.getByRole("button", { name: `Open ${name}`, exact: true }),
+      ).toHaveCount(0);
+      expect(calls.filter((call) => call.action === "delete")).toHaveLength(1);
+      expect(calls.find((call) => call.action === "delete")?.kind).toBe(kind);
+      await page.keyboard.press("Escape");
+      await expect(library).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Open library" }),
+      ).toBeFocused();
+      expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
+    });
+  }
+}
+
+test("failed Library deletion stays in the confirmation and can be retried", async ({
+  page,
+}) => {
+  const { calls } = await account(page, defaultArtifact, { seeded: true });
+  await allow(page);
+  await page.route("**/functions/v1/ask-jus", async (route) => {
+    if (route.request().postDataJSON()?.action === "delete") {
+      await route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ message: "Synthetic deletion failure" }),
+      });
+    } else await route.fallback();
+  });
+  await page.getByRole("button", { name: "Open library" }).click();
+  const library = page.locator('dialog[aria-label="Your library"]');
+  await library
+    .getByRole("button", { name: "Delete My reflection", exact: true })
+    .click();
+  const confirmation = page.getByRole("dialog", {
+    name: "Delete conversation",
+    exact: true,
+  });
+  await confirmation
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(confirmation.getByRole("alert")).toHaveText(
+    "Synthetic deletion failure",
+  );
+  await expect(
+    confirmation.getByRole("button", { name: "Delete", exact: true }),
+  ).toBeEnabled();
+  await expect(library).toBeVisible();
+  await page.unroute("**/functions/v1/ask-jus");
+  await confirmation
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(library).toBeVisible();
+  await expect(library.getByLabel("Search library")).toBeFocused();
+  await expect(
+    library.getByRole("button", { name: "Open My reflection", exact: true }),
+  ).toHaveCount(0);
+  expect(calls.filter((call) => call.action === "delete")).toHaveLength(1);
+});
+
+for (const width of [390, 1440]) {
+  test(`canvas loading stays centred until the first rendered frame at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await account(page, defaultArtifact, { seeded: true });
+    await allow(page);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/ask-sandbox.html?**", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openSaved(page);
+    const loading = page
+      .getByRole("status")
+      .filter({ hasText: "Loading your view…" });
+    await expect(loading).toBeVisible();
+    const surface = (await page
+      .locator(".studio-canvas-surface")
+      .boundingBox())!;
+    const spinner = (await page.locator(".ask-canvas-spinner").boundingBox())!;
+    expect(
+      Math.abs(spinner.x + spinner.width / 2 - surface.x - surface.width / 2),
+    ).toBeLessThan(2);
+    expect(
+      Math.abs(spinner.y + spinner.height / 2 - surface.y - surface.height / 2),
+    ).toBeLessThan(2);
+    release();
+    await expect(loading).toHaveCount(0);
+    await expect(
+      page
+        .frameLocator('iframe[title="Ask jus. canvas"]')
+        .getByRole("heading", { name: "My own journal view" }),
+    ).toBeVisible();
+    await expect(
+      page.locator('iframe[title="Ask jus. canvas"]'),
+    ).toHaveAttribute("aria-busy", "false");
+  });
+}
+test("canvas shows loading while a new conversation is generating without markup", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await account(page, defaultArtifact, { status: "running" });
+  await allow(page);
+  await page
+    .getByLabel("A question, a check-in, a different perspective…")
+    .fill("Show my week");
+  await page.getByRole("button", { name: "Ask jus.", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Loading your view…" }),
+  ).toBeVisible();
+});
+
+test("canvas shows loading while reopening conversation history", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await account(page, defaultArtifact, { seeded: true });
+  await allow(page);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/functions/v1/ask-jus", async (route) => {
+    if (route.request().postDataJSON()?.action === "thread") await held;
+    await route.fallback();
+  });
+  await openConversation(page);
+  const loading = page
+    .getByRole("status")
+    .filter({ hasText: "Loading your view…" });
+  await expect(loading).toBeVisible();
+  release();
+  await expect(loading).toHaveCount(0);
+  await expect(
+    page
+      .frameLocator('iframe[title="Ask jus. canvas"]')
+      .getByRole("heading", { name: "My own journal view" }),
+  ).toBeVisible();
 });

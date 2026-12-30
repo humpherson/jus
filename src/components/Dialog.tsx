@@ -1,27 +1,33 @@
 import { useEffect, useRef, type ReactNode } from "react";
+let openDialogs = 0;
+let previousOverflow = "";
 export function Dialog({
   title,
   children,
   close,
   busy = false,
   className = "",
+  describedBy,
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
   busy?: boolean;
   className?: string;
+  describedBy?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
     const previous = document.activeElement as HTMLElement | null;
     dialog.showModal();
-    const previousOverflow = document.body.style.overflow;
+    if (openDialogs === 0) previousOverflow = document.body.style.overflow;
+    openDialogs++;
     document.body.style.overflow = "hidden";
     return () => {
       dialog.close();
-      document.body.style.overflow = previousOverflow;
+      openDialogs--;
+      if (openDialogs === 0) document.body.style.overflow = previousOverflow;
       previous?.focus();
     };
   }, []);
@@ -30,6 +36,7 @@ export function Dialog({
       ref={ref}
       className={`modal native-dialog ${className}`.trim()}
       aria-label={title}
+      aria-describedby={describedBy}
       onKeyDown={(e) => {
         if (e.key !== "Tab") return;
         const items = [

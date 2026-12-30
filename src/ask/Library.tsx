@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import {
   Bookmark,
   MessageCircle,
@@ -21,6 +21,8 @@ export function Library({
   open,
   rename,
   remove,
+  searchRef,
+  error,
 }: {
   threads: Entry[];
   views: Entry[];
@@ -31,6 +33,8 @@ export function Library({
   open: (kind: Kind, id: string) => void;
   rename: (kind: Kind, item: Entry) => void;
   remove: (kind: Kind, item: Entry) => void;
+  searchRef?: Ref<HTMLInputElement>;
+  error?: string;
 }) {
   const [tab, setTab] = useState<Kind>(selectedView ? "view" : "thread");
   const [search, setSearch] = useState("");
@@ -38,12 +42,22 @@ export function Library({
     item.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
   return (
-    <Dialog title="Your library" close={close} className="ask-library">
+    <Dialog
+      title="Your library"
+      close={close}
+      busy={busy}
+      className="ask-library"
+    >
       <div className="eyebrow">A LITTLE COLLECTION OF YOURS</div>
       <h2>Your library</h2>
       <p className="secondary">
         Pick up a conversation. Return to a different perspective.
       </p>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
       <div className="ask-library-tabs" role="tablist" aria-label="Library">
         {(["thread", "view"] as const).map((kind) => (
           <button
@@ -86,6 +100,7 @@ export function Library({
         <Search size={17} aria-hidden="true" />
         <span className="sr-only">Search library</span>
         <input
+          ref={searchRef}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Find something you made…"
@@ -138,7 +153,12 @@ export function Library({
                   className="studio-icon-button"
                   disabled={busy}
                   aria-label={`Delete ${item.name}`}
-                  onClick={() => remove(tab, item)}
+                  onClick={(event) => {
+                    // Safari does not focus buttons on pointer activation.
+                    // Give the confirmation a reliable return-focus target.
+                    event.currentTarget.focus();
+                    remove(tab, item);
+                  }}
                 >
                   <Trash2 size={16} aria-hidden="true" />
                 </button>
