@@ -1,5 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { account, defaultArtifact } from "./helpers/ask-fixture";
+import {
+  account,
+  defaultArtifact,
+  openSaved,
+  openConversation,
+} from "./helpers/ask-fixture";
 
 test("the interpreter works with Pages meta policies and no custom HTTP headers", async ({
   page,
@@ -105,6 +110,7 @@ test("automatic proposals are blocked and runaway code stops without freezing th
     "src",
     "about:blank",
   );
+  await page.getByRole("link", { name: "Back to journal" }).click();
   await page
     .getByRole("link", { name: "Settings", exact: true })
     .filter({ visible: true })
@@ -136,10 +142,8 @@ test("reopening a saved view ignores extra iframe load events and remains usable
     .getByRole("dialog")
     .getByRole("button", { name: "Save", exact: true })
     .click();
-  const saved = page.getByLabel("Saved view", { exact: true });
-  const id = await saved.inputValue();
-  await saved.selectOption("");
-  await saved.selectOption(id);
+  await openConversation(page);
+  await openSaved(page, "Persistent view");
   await expect(
     canvas.getByText("1 recorded days", { exact: true }),
   ).toBeVisible();

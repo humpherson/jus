@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { account, origin, viewId } from "./helpers/ask-fixture";
-for (const width of [320, 390, 768, 1440])
+import { account, origin, viewId, openSaved } from "./helpers/ask-fixture";
+for (const width of [320, 390, 768, 1024, 1440])
   test(`Ask jus. generated form, named view and refresh at ${width}px`, async ({
     page,
   }) => {
@@ -16,7 +16,7 @@ for (const width of [320, 390, 768, 1440])
     ).toBe(false);
     await expect(
       page.getByRole("button", { name: "Ask jus.", exact: true }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
     await page
       .getByRole("button", { name: "Allow journal sharing with OpenAI" })
       .click();
@@ -30,10 +30,7 @@ for (const width of [320, 390, 768, 1440])
     await expect(
       page.getByText("Here is your personalised view."),
     ).toBeVisible();
-    const conversation = page.getByRole("region", {
-      name: "Conversation",
-      exact: true,
-    });
+    const conversation = page.locator('section[aria-label="Conversation"]');
     await expect(
       conversation.getByRole("heading", { name: "Your journal summary" }),
     ).toBeVisible();
@@ -43,7 +40,7 @@ for (const width of [320, 390, 768, 1440])
     await expect(
       conversation.getByRole("cell", { name: "Synthetic period" }),
     ).toBeVisible();
-    if (width <= 680)
+    if (width < 1024)
       await page.getByRole("tab", { name: "View", exact: true }).click();
     const canvas = page.frameLocator('iframe[title="Ask jus. canvas"]');
     await expect(
@@ -76,14 +73,12 @@ for (const width of [320, 390, 768, 1440])
       .getByRole("dialog")
       .getByRole("button", { name: "Save", exact: true })
       .click();
-    await expect(page.getByLabel("Saved view", { exact: true })).toHaveValue(
-      viewId,
-    );
+    await expect(page.locator("#ask-canvas-title")).toHaveText("My saved view");
     await page.getByRole("button", { name: "Refresh data" }).click();
     await expect(canvas.getByText("2 recorded days")).toBeVisible();
     expect(calls.filter((c) => c.action === "generate")).toHaveLength(1);
     await page.reload();
-    await page.getByLabel("Saved view", { exact: true }).selectOption(viewId);
+    await openSaved(page);
     await expect(canvas.getByText("2 recorded days")).toBeVisible();
     expect(calls.filter((c) => c.action === "generate")).toHaveLength(1);
     expect(
@@ -101,23 +96,24 @@ for (const width of [320, 390, 768, 1440])
       path: `test-results/ask-${width}.png`,
       fullPage: true,
     });
-    if (width <= 680)
+    if (width < 1024)
       await page.getByRole("tab", { name: "Chat", exact: true }).click();
     await page
       .getByLabel("A question, a check-in, a different perspective…")
       .fill("Redesign this saved view");
     await page.getByRole("button", { name: "Ask jus.", exact: true }).click();
-    await expect(page.getByLabel("Saved view", { exact: true })).toHaveValue(
-      "",
-    );
+    await expect(page.locator("#ask-canvas-title")).toHaveText("Your canvas");
     expect(calls.filter((c) => c.action === "generate").at(-1)?.viewId).toBe(
       viewId,
     );
+    await page
+      .getByRole("button", { name: "Open library", exact: true })
+      .click();
+    await page.getByRole("tab", { name: /^Saved views/ }).click();
     await expect(
-      page
-        .getByLabel("Saved view", { exact: true })
-        .locator(`option[value="${viewId}"]`),
+      page.getByRole("button", { name: "Open My saved view", exact: true }),
     ).toHaveCount(1);
+    await page.getByRole("button", { name: "Close", exact: true }).click();
   });
 
 test("withdrawing sharing permission in Settings tears down journal access", async ({

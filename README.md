@@ -379,13 +379,21 @@ for the current ChatGPT connection flow.
 
 # Ask jus.
 
-The optional website-only generative workspace is prepared behind disabled
-frontend/backend workspace and generation flags. The sandbox uses an isolated
-QuickJS interpreter and trusted display renderer. Dependency remediation uses the pinned
-CopilotKit `2.0.0-rc.85` release candidate; hosted verification and owner review
-still block production activation. See [ASK_JUS.md](docs/ASK_JUS.md) for setup,
-privacy, budget accounting, verification and release gates. No live infrastructure
-is changed by the checked-in implementation.
+The optional website-only generative workspace opens as a full-window studio:
+a primary canvas, a collapsible desktop conversation dock, mobile Chat/View tabs
+and a searchable private Library. Suggestions prepare a draft; submitting it
+uses an AI turn. Saved views retain their layout when refreshed with current
+data, without using another AI turn. Conversation scrolling follows new content
+only while the reader stays near the bottom, with a Jump to latest action.
+
+Generated layouts remain freely authored HTML/CSS/SVG/JS, executed in an isolated
+QuickJS interpreter with a trusted display renderer. The studio design guidance
+in `ask/prompt.ts` applies to future generations and requires an `ask-jus` backend
+release as well as the website release. Existing saved layouts are unchanged.
+Dependency remediation uses the pinned CopilotKit `2.0.0-rc.85` release candidate.
+See [ASK_JUS.md](docs/ASK_JUS.md) for current hosted setup, privacy, budget
+accounting, verification and release gates. No live infrastructure is changed by
+the checked-in implementation.
 
 Workspace access uses `VITE_ASK_ENABLED` (Pages repository variable) and
 `JUS_ASK_ENABLED` (Supabase secret). Paid generation additionally requires

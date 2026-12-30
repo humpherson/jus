@@ -4,11 +4,13 @@ export function Dialog({
   children,
   close,
   busy = false,
+  className = "",
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
   busy?: boolean;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -26,7 +28,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="modal native-dialog"
+      className={`modal native-dialog ${className}`.trim()}
       aria-label={title}
       onKeyDown={(e) => {
         if (e.key !== "Tab") return;

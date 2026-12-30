@@ -12,7 +12,16 @@ export const defaultArtifact = {
     "async function initialise(){const {entries}=await Websandbox.connection.remote.getJournal({start:'2026-01-01',end:'2026-12-29'});document.getElementById('count').textContent=entries.length+' recorded days';document.querySelector('form').onsubmit=async e=>{e.preventDefault();await Websandbox.connection.remote.proposeChange({action:'create',day:'2026-12-28',mood:'amber',note:document.getElementById('note').value});document.getElementById('result').textContent='Awaiting confirmation'}}",
   jsExpressions: ["initialise()"],
 };
-export async function account(page: Page, artifact = defaultArtifact) {
+export async function account(
+  page: Page,
+  artifact = defaultArtifact,
+  options: {
+    seeded?: boolean;
+    answer?: string;
+    remainingTurns?: number;
+    status?: "running" | "complete";
+  } = {},
+) {
   const user = {
     id: owner,
     aud: "authenticated",
@@ -26,9 +35,15 @@ export async function account(page: Page, artifact = defaultArtifact) {
     Buffer.from(JSON.stringify(v)).toString("base64url");
   const token = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: owner, aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.synthetic`;
   let allowed = false,
-    generated = false,
-    saved = false,
+    generated = !!options.seeded,
+    saved = !!options.seeded,
     entries = 1;
+  let answer =
+    options.answer ??
+    "Here is your personalised view.\n\n### Your journal summary\n\n| Scope | Coverage |\n| --- | --- |\n| Synthetic period | Recorded days |";
+  let status = options.status ?? "complete";
+  let savedName = "My saved view",
+    threadName = "My reflection";
   const calls: Record<string, unknown>[] = [];
   await page.route(`${e2eEnvironment.VITE_SUPABASE_URL}/**`, async (route) => {
     const req = route.request(),
@@ -51,11 +66,9 @@ export async function account(page: Page, artifact = defaultArtifact) {
         case "state":
           data = {
             consent: { enabled: allowed, version: owner },
-            threads: generated ? [{ id: thread, name: "My reflection" }] : [],
-            views: saved
-              ? [{ id: viewId, name: "My saved view", artifact }]
-              : [],
-            remainingTurns: generated ? 4 : 5,
+            threads: generated ? [{ id: thread, name: threadName }] : [],
+            views: saved ? [{ id: viewId, name: savedName, artifact }] : [],
+            remainingTurns: options.remainingTurns ?? (generated ? 4 : 5),
           };
           break;
         case "consent":
@@ -75,17 +88,16 @@ export async function account(page: Page, artifact = defaultArtifact) {
                 {
                   id: run,
                   prompt: "Build my view",
-                  status: "complete",
+                  status,
                   events: [
                     {
                       type: "TEXT_MESSAGE_CONTENT",
                       messageId: "a",
-                      delta:
-                        "Here is your personalised view.\n\n### Your journal summary\n\n| Scope | Coverage |\n| --- | --- |\n| Synthetic period | Recorded days |",
+                      delta: answer,
                     },
                   ],
                   messages: [],
-                  artifact,
+                  artifact: status === "complete" ? artifact : null,
                   created_at: new Date().toISOString(),
                   deadline: new Date(Date.now() + 90000).toISOString(),
                 },
@@ -121,7 +133,22 @@ export async function account(page: Page, artifact = defaultArtifact) {
           break;
         case "saveView":
           saved = true;
-          data = { id: viewId, name: "My saved view", artifact };
+          savedName = body.name;
+          data = { id: viewId, name: savedName, artifact };
+          break;
+        case "rename":
+          if (body.kind === "view") savedName = body.name;
+          else threadName = body.name;
+          data = { ok: true };
+          break;
+        case "delete":
+          if (body.kind === "view") saved = false;
+          else generated = false;
+          data = { ok: true };
+          break;
+        case "stop":
+          status = "complete";
+          data = { ok: true };
           break;
         default:
           data = { ok: true };
@@ -143,5 +170,24 @@ export async function account(page: Page, artifact = defaultArtifact) {
     page.getByRole("heading", { name: "Your days, in colour." }),
   ).toBeVisible();
   await page.goto(`${origin}/ask`);
-  return { calls };
+  return {
+    calls,
+    setAnswer: (text: string) => {
+      answer = text;
+    },
+    finish: () => {
+      status = "complete";
+    },
+  };
+}
+
+export async function openSaved(page: Page, name = "My saved view") {
+  await page.getByRole("button", { name: "Open library", exact: true }).click();
+  await page.getByRole("tab", { name: /^Saved views/ }).click();
+  await page.getByRole("button", { name: `Open ${name}`, exact: true }).click();
+}
+export async function openConversation(page: Page, name = "My reflection") {
+  await page.getByRole("button", { name: "Open library", exact: true }).click();
+  await page.getByRole("tab", { name: /^Conversations/ }).click();
+  await page.getByRole("button", { name: `Open ${name}`, exact: true }).click();
 }

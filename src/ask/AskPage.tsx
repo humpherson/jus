@@ -4,11 +4,20 @@ import {
   MessageCircle,
   Plus,
   RefreshCw,
-  Send,
   Bookmark,
   Square,
+  ArrowLeft,
+  ArrowUpRight,
+  ArrowDown,
+  Library as LibraryIcon,
+  PanelRightClose,
+  PanelRightOpen,
+  Sparkles,
 } from "lucide-react";
-import { AppLayout } from "../components/AppLayout";
+import { Link } from "react-router-dom";
+import { logoUrl } from "../brand";
+import { Library } from "./Library";
+import { useConversationScroll } from "./useConversationScroll";
 import { Dialog } from "../components/Dialog";
 import { moods, pretty, todayKey } from "../domain/journal";
 import {
@@ -48,6 +57,24 @@ export default function AskPage({
   const [view, setView] = useState<NamedView>();
   const [prompt, setPrompt] = useState("");
   const [tab, setTab] = useState<"chat" | "view">("chat");
+  const [chatOpen, setChatOpen] = useState(true);
+  const [desktop, setDesktop] = useState(
+    () => window.matchMedia?.("(min-width: 1024px)").matches ?? true,
+  );
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [deleteDialog, setDeleteDialog] = useState<{
+    kind: "thread" | "view";
+    id: string;
+    name: string;
+  }>();
+  const libraryButton = useRef<HTMLButtonElement>(null);
+  const promptInput = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const update = () => setDesktop(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -64,7 +91,6 @@ export default function AskPage({
     request = useRef<AbortController | null>(null);
   const consentRef = useRef(false);
   const pendingRef = useRef(false);
-  const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -129,9 +155,6 @@ export default function AskPage({
       clearInterval(timer);
     };
   }, [thread, api]);
-  useEffect(() => {
-    scroll.current?.scrollTo({ top: scroll.current.scrollHeight });
-  }, [runs]);
   const work = useCallback(async (fn: () => Promise<void>) => {
     if (pendingRef.current) return;
     pendingRef.current = true;
@@ -158,9 +181,16 @@ export default function AskPage({
     await load();
   }
   async function send() {
-    if (!prompt.trim() || running || !consentRef.current || !generationEnabled)
+    if (
+      !prompt.trim() ||
+      running ||
+      !consentRef.current ||
+      !generationEnabled ||
+      (state?.remainingTurns ?? 0) <= 0
+    )
       return;
     const question = prompt.trim();
+    conversation.jumpToLatest();
     await work(async () => {
       let id = thread;
       if (!id) {
@@ -225,278 +255,498 @@ export default function AskPage({
     [api, timezone, complete],
   );
   const enabled = !!state?.consent?.enabled;
+  const exhausted = !!state && state.remainingTurns <= 0;
+  const title = view?.name ?? "Your canvas";
+  const messages = useMemo(
+    () =>
+      JSON.stringify(
+        runs.map((run) => [
+          run.id,
+          run.prompt,
+          run.status,
+          run.events
+            .filter((event) => event.type === "TEXT_MESSAGE_CONTENT")
+            .map((event) => [event.messageId, event.delta]),
+        ]),
+      ),
+    [runs],
+  );
+  const conversation = useConversationScroll(
+    thread,
+    messages,
+    desktop ? chatOpen : tab === "chat",
+    runs.length > 0,
+  );
+  function focusComposer(text?: string) {
+    if (text) setPrompt(text);
+    setChatOpen(true);
+    setTab("chat");
+    requestAnimationFrame(() => promptInput.current?.focus());
+  }
+  function newConversation() {
+    setThread(undefined);
+    setRuns([]);
+    setView(undefined);
+    setPrompt("");
+    setNotice("");
+    focusComposer();
+  }
+  function openItem(kind: "thread" | "view", id: string) {
+    if (kind === "view") {
+      setView(state?.views.find((item) => item.id === id));
+      setRefreshKey((key) => key + 1);
+      setTab("view");
+    } else {
+      setThread(id);
+      setRuns([]);
+      setView(undefined);
+      setChatOpen(true);
+      setTab("chat");
+    }
+    setNotice("");
+    setLibraryOpen(false);
+  }
+  function closeNameDialog() {
+    setNameDialog(undefined);
+    requestAnimationFrame(() => libraryButton.current?.focus());
+  }
+  function closeDeleteDialog() {
+    setDeleteDialog(undefined);
+    requestAnimationFrame(() => libraryButton.current?.focus());
+  }
   return (
-    <AppLayout pageClassName="ask-page">
-      <header className="ask-heading">
-        <div>
-          <div className="eyebrow">A LITTLE SPACE TO EXPLORE</div>
-          <h1>Ask jus.</h1>
-          <p className="secondary">Your journal, seen your way.</p>
+    <main
+      className={`ask-studio ${chatOpen ? "" : "ask-chat-closed"} ask-show-${tab}`}
+      tabIndex={-1}
+      id="ask-main"
+    >
+      {state && (enabled || !generationEnabled) && (
+        <a
+          href="#ask-canvas-title"
+          className="skip-link"
+          onClick={() => {
+            setTab("view");
+            requestAnimationFrame(() =>
+              document.getElementById("ask-canvas-title")?.focus(),
+            );
+          }}
+        >
+          Skip to canvas
+        </a>
+      )}
+      <header className="studio-topbar">
+        <Link to="/" className="studio-back" aria-label="Back to journal">
+          <ArrowLeft size={19} aria-hidden="true" />
+          <span>Back</span>
+        </Link>
+        <div className="studio-brand">
+          <img src={logoUrl} alt="" width={30} height={30} />
+          <h1>
+            Ask jus<span>.</span>
+          </h1>
         </div>
-        <MessageCircle aria-hidden="true" size={32} />
+        <span className="studio-private">
+          <span aria-hidden="true">•</span> A little space of your own
+        </span>
+        <div className="studio-actions">
+          <button
+            className="studio-button"
+            disabled={!enabled || busy || running}
+            onClick={newConversation}
+            aria-label="New conversation"
+          >
+            <Plus size={18} aria-hidden="true" />
+            <span>New</span>
+          </button>
+          <button
+            ref={libraryButton}
+            className="studio-button"
+            disabled={!state || busy}
+            onClick={() => setLibraryOpen(true)}
+            aria-haspopup="dialog"
+            aria-label="Open library"
+          >
+            <LibraryIcon size={18} aria-hidden="true" />
+            <span>Library</span>
+          </button>
+          {state && (enabled || !generationEnabled) && (
+            <button
+              className="studio-button studio-chat-toggle"
+              aria-label={chatOpen ? "Hide conversation" : "Show conversation"}
+              aria-expanded={chatOpen}
+              aria-controls="ask-chat"
+              onClick={() => setChatOpen((open) => !open)}
+            >
+              {chatOpen ? (
+                <PanelRightClose size={19} aria-hidden="true" />
+              ) : (
+                <PanelRightOpen size={19} aria-hidden="true" />
+              )}
+              <span>Conversation</span>
+            </button>
+          )}
+        </div>
       </header>
       {error && (
-        <p role="alert" className="error">
-          {error}{" "}
+        <div role="alert" className="studio-banner studio-error">
+          {error}
           <button className="text-btn" onClick={() => void work(load)}>
             Retry
           </button>
-        </p>
+        </div>
       )}
-      {!state && !error && <p role="status">Preparing Ask jus.…</p>}
+      {!state && !error && (
+        <div role="status" className="studio-banner">
+          Opening your studio…
+        </div>
+      )}
       {state && !generationEnabled && (
-        <p role="status" className="secondary">
+        <div role="status" className="studio-banner">
           Ask jus. is still being prepared. Your journal stays available in My
           days.
-        </p>
+        </div>
       )}
       {state && !enabled && generationEnabled && (
-        <section className="card ask-consent">
-          <h2>A little more perspective.</h2>
-          <p>
-            Ask questions about your days, explore possible patterns, or build
-            your own check-in interface.
-          </p>
-          <p>
-            With your permission, Ask jus. sends your questions and requested
-            journal dates, moods and notes to OpenAI. Your conversations and
-            named views are saved privately in jus.
-          </p>
-          <p className="secondary">
-            OpenAI API data is not used for training by default.
-            Abuse-monitoring logs may be retained for up to 30 days, subject to
-            provider exceptions. This does not provide diagnosis or establish
-            causes.
-          </p>
-          <p className="secondary">
-            You can withdraw permission or delete Ask jus. history in Settings.
-            Saved conversations can contain past notes even after you edit your
-            journal.
-          </p>
-          <button
-            className="primary-button"
-            disabled={busy}
-            onClick={() => void work(() => consent(true))}
+        <div className="studio-consent-wrap">
+          <section
+            className="studio-consent"
+            aria-labelledby="ask-consent-title"
           >
-            Allow journal sharing with OpenAI
-          </button>
-        </section>
-      )}
-      {state && (
-        <>
-          <div className="ask-toolbar">
-            <label>
-              Conversation
-              <select
-                className="auth-input"
-                aria-label="Conversation"
-                value={thread ?? ""}
-                disabled={busy}
-                onChange={(e) => {
-                  setThread(e.target.value || undefined);
-                  setRuns([]);
-                  setView(undefined);
-                  setNotice("");
-                }}
-              >
-                <option value="">New conversation</option>
-                {state.threads.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <span className="studio-kicker">A NEW WAY TO NOTICE</span>
+            <h2 id="ask-consent-title">
+              A little more
+              <br />
+              perspective.
+            </h2>
+            <p>
+              Make room for a different view of your days. Ask a question,
+              explore a pattern, or create a check-in that feels like you.
+            </p>
+            <p>
+              With your permission, Ask jus. sends your questions and requested
+              journal dates, moods and notes to OpenAI. Conversations and named
+              views are saved privately in jus.
+            </p>
+            <details>
+              <summary>A little about your privacy</summary>
+              <p>
+                OpenAI API data is not used for training by default.
+                Abuse-monitoring logs may be retained for up to 30 days, subject
+                to provider exceptions. This does not provide diagnosis or
+                establish causes.
+              </p>
+              <p>
+                Withdraw permission or delete Ask jus. history in Settings.
+                Saved conversations can contain past notes even after journal
+                edits.
+              </p>
+            </details>
             <button
-              className="outline-button"
-              disabled={busy || running}
-              onClick={() => {
-                setThread(undefined);
-                setRuns([]);
-                setView(undefined);
-                setPrompt("");
-              }}
+              className="primary-button"
+              disabled={busy}
+              onClick={() => void work(() => consent(true))}
             >
-              <Plus size={17} aria-hidden="true" />
-              New
+              Allow journal sharing with OpenAI
+              <ArrowUpRight size={18} aria-hidden="true" />
             </button>
-            <label>
-              Saved view
-              <select
-                className="auth-input"
-                aria-label="Saved view"
-                value={view?.id ?? ""}
-                disabled={busy || !enabled}
-                onChange={(e) => {
-                  setView(state.views.find((v) => v.id === e.target.value));
-                  setRefreshKey((k) => k + 1);
-                  setTab("view");
-                  setNotice("");
-                }}
-              >
-                <option value="">Conversation canvas</option>
-                {state.views.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {(thread || view) && (
-              <button
-                className="text-btn"
-                disabled={busy || running}
-                onClick={() => {
-                  setName(
-                    view?.name ??
-                      state.threads.find((t) => t.id === thread)?.name ??
-                      "",
-                  );
-                  setNameDialog({
-                    action: "rename",
-                    kind: view ? "view" : "thread",
-                    id: view?.id ?? thread!,
-                  });
-                }}
-              >
-                Rename
-              </button>
-            )}
-            {(thread || view) && (
-              <button
-                className="text-btn"
-                disabled={busy || running}
-                onClick={() =>
-                  void work(async () => {
-                    if (
-                      !window.confirm(
-                        `Delete this ${view ? "saved view" : "conversation"}?`,
-                      )
-                    )
-                      return;
-                    await api.call({
-                      action: "delete",
-                      kind: view ? "view" : "thread",
-                      id: view?.id ?? thread,
-                    });
-                    if (view) setView(undefined);
-                    else {
-                      setThread(undefined);
-                      setRuns([]);
-                    }
-                    await load();
-                  })
-                }
-              >
-                Delete
-              </button>
-            )}
+            <Link to="/settings" className="text-btn">
+              Manage permissions in Settings
+            </Link>
+          </section>
+          <div className="studio-consent-art" aria-hidden="true">
+            <img src={logoUrl} alt="" />
+            <span>
+              More than
+              <br />
+              one way
+              <br />
+              <i>to see it.</i>
+            </span>
           </div>
+        </div>
+      )}
+      {state && (enabled || !generationEnabled) && (
+        <>
           <div
-            className="ask-tabs"
+            className="studio-mobile-tabs"
             role="tablist"
             aria-label="Ask jus. workspace"
           >
-            {(["chat", "view"] as const).map((t) => (
+            {(["chat", "view"] as const).map((item) => (
               <button
-                key={t}
+                key={item}
                 role="tab"
-                tabIndex={tab === t ? 0 : -1}
-                aria-selected={tab === t}
-                aria-controls={`ask-${t}`}
-                id={`ask-tab-${t}`}
-                onKeyDown={(e) => {
+                aria-label={item === "chat" ? "Chat" : "View"}
+                tabIndex={tab === item ? 0 : -1}
+                aria-selected={tab === item}
+                aria-controls={`ask-${item}`}
+                id={`ask-tab-${item}`}
+                onKeyDown={(event) => {
                   if (
-                    ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)
+                    ["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+                      event.key,
+                    )
                   ) {
-                    e.preventDefault();
+                    event.preventDefault();
                     const next =
-                      e.key === "Home"
+                      event.key === "Home"
                         ? "chat"
-                        : e.key === "End"
+                        : event.key === "End"
                           ? "view"
-                          : t === "chat"
+                          : item === "chat"
                             ? "view"
                             : "chat";
                     setTab(next);
                     document.getElementById(`ask-tab-${next}`)?.focus();
                   }
                 }}
-                onClick={() => setTab(t)}
+                onClick={() => setTab(item)}
               >
-                {t === "chat" ? "Chat" : "View"}
+                {item === "chat" ? (
+                  <MessageCircle size={17} aria-hidden="true" />
+                ) : (
+                  <Sparkles size={17} aria-hidden="true" />
+                )}
+                {item === "chat" ? "Chat" : "View"}
+                {item === "view" && complete && (
+                  <span className="studio-ready-dot" aria-hidden="true" />
+                )}
               </button>
             ))}
           </div>
-          <div className={`ask-workspace ask-show-${tab}`}>
+          <div className="studio-workspace">
             <section
-              className="card ask-chat"
-              id="ask-chat"
-              aria-label="Conversation"
+              className="studio-canvas"
+              id="ask-view"
+              role={desktop ? "region" : "tabpanel"}
+              aria-label="Generated view"
+              aria-hidden={!desktop && tab !== "view"}
+              inert={!desktop && tab !== "view"}
             >
-              <h2 className="sr-only">Conversation</h2>
-              <div
-                className="ask-messages"
-                ref={scroll}
-                aria-live="polite"
-                aria-relevant="additions text"
-              >
-                {!runs.length && (
-                  <div className="ask-empty">
-                    <MessageCircle size={32} aria-hidden="true" />
-                    <h2>What would you like to notice?</h2>
+              <div className="studio-canvas-toolbar">
+                <div className="studio-canvas-label">
+                  <span
+                    className={`studio-status-dot ${running ? "is-creating" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <h2 id="ask-canvas-title" tabIndex={-1}>
+                    {title}
+                  </h2>
+                  <span className="studio-canvas-meta">
+                    {running
+                      ? "Taking shape"
+                      : view
+                        ? "Saved perspective"
+                        : complete
+                          ? "Made for you"
+                          : "Yours to imagine"}
+                  </span>
+                </div>
+                <div className="studio-canvas-tools">
+                  <button
+                    className="studio-tool"
+                    aria-label="Refresh data"
+                    disabled={!artifact || !complete || !enabled}
+                    onClick={() => {
+                      setRefreshKey((key) => key + 1);
+                      setNotice(
+                        "View refreshed with current journal data. No AI turn used.",
+                      );
+                    }}
+                  >
+                    <RefreshCw size={17} aria-hidden="true" />
+                    <span>Refresh data</span>
+                  </button>
+                  {!view &&
+                    latest?.artifact &&
+                    latest.status === "complete" && (
+                      <button
+                        className="studio-tool studio-save"
+                        aria-label="Save view"
+                        disabled={!enabled || busy}
+                        onClick={() => {
+                          setName("");
+                          setNameDialog({
+                            action: "save",
+                            kind: "view",
+                            id: latest.id,
+                          });
+                        }}
+                      >
+                        <Bookmark size={17} aria-hidden="true" />
+                        <span>Save view</span>
+                      </button>
+                    )}
+                </div>
+              </div>
+              {notice && (
+                <p role="status" className="studio-notice">
+                  {notice}
+                </p>
+              )}
+              <div className="studio-canvas-surface">
+                {enabled && artifact && artifact.html ? (
+                  <Canvas
+                    artifact={artifact}
+                    complete={complete}
+                    refreshKey={refreshKey}
+                    bridge={bridge}
+                  />
+                ) : (
+                  <div className="studio-blank">
+                    <span className="studio-orbit" aria-hidden="true">
+                      <img src={logoUrl} alt="" />
+                    </span>
+                    <span className="studio-kicker">
+                      YOUR DAYS. A DIFFERENT PERSPECTIVE.
+                    </span>
+                    <h2>
+                      A little curiosity.
+                      <br />
+                      <i>A whole new view.</i>
+                    </h2>
                     <p>
-                      Try “Compare my weekdays over the last three months” or
-                      “Build a simple check-in for today”.
+                      {running
+                        ? "Your question is becoming something you can explore."
+                        : "Turn a question into a space to explore, reflect and make your own."}
                     </p>
+                    <div className="studio-starters">
+                      {[
+                        [
+                          "See my week",
+                          "Show my recorded moods for the last seven days, clearly marking missing days",
+                        ],
+                        [
+                          "Find a pattern",
+                          "Compare my recorded moods by weekday this month, with sample sizes and missing days",
+                        ],
+                        [
+                          "Make a check-in",
+                          "Build a simple check-in form for today",
+                        ],
+                      ].map(([label, text]) => (
+                        <button
+                          key={label}
+                          disabled={
+                            !enabled || busy || running || !generationEnabled
+                          }
+                          onClick={() => focusComposer(text)}
+                        >
+                          {label}
+                          <ArrowUpRight size={16} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                    <span className="studio-blank-note">
+                      {running
+                        ? "Creating your view…"
+                        : "Start with an idea. The layout is yours to discover."}
+                    </span>
                   </div>
                 )}
-                {runs.map((r) => (
-                  <article className="ask-turn" key={r.id}>
-                    <p className="ask-question">{r.prompt}</p>
-                    <Answer events={r.events} />
-                    {r.status === "running" &&
-                    Date.parse(r.deadline) > Date.now() ? (
-                      <p className="secondary">Creating your response…</p>
-                    ) : (
-                      r.status !== "complete" && (
-                        <p className="secondary">
-                          Generation stopped before completion. Your journal has
-                          not changed. Try a narrower request or a new
-                          conversation.
+              </div>
+              {!complete && artifact && (
+                <p role="status" className="studio-preview-note">
+                  Taking shape · interactions become available when generation
+                  finishes.
+                </p>
+              )}
+            </section>
+            <section
+              className="studio-conversation"
+              id="ask-chat"
+              role={desktop ? "region" : "tabpanel"}
+              aria-label="Conversation"
+              aria-hidden={desktop ? !chatOpen : tab !== "chat"}
+              inert={desktop ? !chatOpen : tab !== "chat"}
+            >
+              <header className="studio-conversation-heading">
+                <div>
+                  <span className="studio-kicker">LET’S EXPLORE</span>
+                  <h2>Conversation</h2>
+                </div>
+                <MessageCircle size={21} aria-hidden="true" />
+              </header>
+              <div className="studio-message-wrap">
+                <div
+                  className="ask-messages"
+                  ref={conversation.ref}
+                  onScroll={conversation.onScroll}
+                  tabIndex={0}
+                  aria-label="Conversation messages"
+                  aria-live="polite"
+                  aria-relevant="additions text"
+                >
+                  {!runs.length && (
+                    <div className="studio-chat-welcome">
+                      <span className="studio-chat-spark" aria-hidden="true">
+                        ✳
+                      </span>
+                      <h3>Follow your curiosity.</h3>
+                      <p>What would you like to notice about your days?</p>
+                      <p className="secondary">
+                        Ask for a new perspective, a pattern, or a check-in made
+                        for you.
+                      </p>
+                    </div>
+                  )}
+                  {runs.map((run) => (
+                    <article className="ask-turn" key={run.id}>
+                      <p className="ask-question">{run.prompt}</p>
+                      <Answer events={run.events} />
+                      {run.status === "running" &&
+                      Date.parse(run.deadline) > Date.now() ? (
+                        <p className="studio-run-status">
+                          Creating your response…
                         </p>
-                      )
-                    )}
-                  </article>
-                ))}
+                      ) : (
+                        run.status !== "complete" && (
+                          <p className="secondary">
+                            Generation stopped before completion. Your journal
+                            has not changed. Try a narrower request or a new
+                            conversation.
+                          </p>
+                        )
+                      )}
+                    </article>
+                  ))}
+                </div>
+                {conversation.hasNewMessages && (
+                  <button
+                    className="studio-jump"
+                    onClick={conversation.jumpToLatest}
+                  >
+                    <ArrowDown size={15} aria-hidden="true" />
+                    Jump to latest
+                  </button>
+                )}
               </div>
               <form
                 className="ask-composer"
-                onSubmit={(e) => {
-                  e.preventDefault();
+                onSubmit={(event) => {
+                  event.preventDefault();
                   void send();
                 }}
               >
                 <label htmlFor="ask-prompt">
                   A question, a check-in, a different perspective…
                 </label>
-                <textarea
-                  id="ask-prompt"
-                  value={prompt}
-                  maxLength={4000}
-                  disabled={!enabled || busy || running || !generationEnabled}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  rows={3}
-                />
-                <div className="ask-composer-actions">
-                  <small className="secondary">
-                    {state.remainingTurns} AI turns left today · resets at
-                    midnight UTC
-                  </small>
+                <div className="studio-prompt-box">
+                  <textarea
+                    ref={promptInput}
+                    id="ask-prompt"
+                    value={prompt}
+                    maxLength={4000}
+                    disabled={!enabled || busy || running || !generationEnabled}
+                    onChange={(event) => setPrompt(event.target.value)}
+                    rows={3}
+                    placeholder="What if I could see…"
+                  />
                   {running ? (
                     <button
                       type="button"
-                      className="outline-button"
+                      className="studio-send"
+                      aria-label="Stop"
                       disabled={busy}
                       onClick={() =>
                         void work(async () => {
@@ -505,91 +755,42 @@ export default function AskPage({
                       }
                     >
                       <Square size={16} aria-hidden="true" />
-                      Stop
                     </button>
                   ) : (
                     <button
-                      className="primary-button"
+                      className="studio-send"
+                      aria-label="Ask jus."
                       disabled={
-                        busy || !enabled || !prompt.trim() || !generationEnabled
+                        busy ||
+                        !enabled ||
+                        !prompt.trim() ||
+                        !generationEnabled ||
+                        exhausted
                       }
                     >
-                      <Send size={17} aria-hidden="true" />
-                      {busy ? "Starting…" : "Ask jus."}
+                      <ArrowUpRight size={21} aria-hidden="true" />
                     </button>
                   )}
                 </div>
+                <div className="studio-quota">
+                  <span className={exhausted ? "studio-quota-empty" : ""}>
+                    {state.remainingTurns} AI turns left today
+                  </span>
+                  <span>Resets at midnight UTC</span>
+                </div>
+                {exhausted && (
+                  <p className="studio-composer-note">
+                    A little pause until tomorrow. Your saved views can still
+                    refresh, and you can keep drafting.
+                  </p>
+                )}
                 {view && (
-                  <small>
+                  <p className="studio-composer-note">
                     New requests can redesign “{view.name}”. The saved original
                     stays available.
-                  </small>
+                  </p>
                 )}
               </form>
-            </section>
-            <section
-              className="card ask-view"
-              id="ask-view"
-              aria-label="Generated view"
-            >
-              <div className="ask-view-toolbar">
-                <h2>{view?.name ?? "Your canvas"}</h2>
-                <button
-                  className="text-btn"
-                  disabled={!artifact || !complete || !enabled}
-                  onClick={() => {
-                    setRefreshKey((k) => k + 1);
-                    setNotice(
-                      "View refreshed with current journal data. No AI turn used.",
-                    );
-                  }}
-                >
-                  <RefreshCw size={17} aria-hidden="true" />
-                  Refresh data
-                </button>
-                {!view && latest?.artifact && latest.status === "complete" && (
-                  <button
-                    className="text-btn"
-                    disabled={!enabled || busy}
-                    onClick={() => {
-                      setName("");
-                      setNameDialog({
-                        action: "save",
-                        kind: "view",
-                        id: latest.id,
-                      });
-                    }}
-                  >
-                    <Bookmark size={17} aria-hidden="true" />
-                    Save view
-                  </button>
-                )}
-              </div>
-              {notice && (
-                <p role="status" className="secondary">
-                  {notice}
-                </p>
-              )}
-              {enabled && artifact && artifact.html ? (
-                <Canvas
-                  artifact={artifact}
-                  complete={complete}
-                  refreshKey={refreshKey}
-                  bridge={bridge}
-                />
-              ) : (
-                <div className="ask-empty">
-                  <Bookmark size={32} aria-hidden="true" />
-                  <h2>A view made for you.</h2>
-                  <p>Your generated interface will appear here.</p>
-                </div>
-              )}
-              {!complete && artifact && (
-                <p className="secondary" role="status">
-                  Preview · interactions become available when generation
-                  finishes.
-                </p>
-              )}
             </section>
           </div>
         </>
@@ -656,7 +857,7 @@ export default function AskPage({
       {nameDialog && (
         <Dialog
           title={nameDialog.action === "save" ? "Save view" : "Rename"}
-          close={() => setNameDialog(undefined)}
+          close={closeNameDialog}
           busy={busy}
         >
           <h2>
@@ -684,9 +885,10 @@ export default function AskPage({
                     id: nameDialog.id,
                     name: name.trim(),
                   });
-                  if (view) setView({ ...view, name: name.trim() });
+                  if (view?.id === nameDialog.id && nameDialog.kind === "view")
+                    setView({ ...view, name: name.trim() });
                 }
-                setNameDialog(undefined);
+                closeNameDialog();
                 await load();
               });
             }}
@@ -707,6 +909,77 @@ export default function AskPage({
           </form>
         </Dialog>
       )}
-    </AppLayout>
+      {libraryOpen && state && (
+        <Library
+          threads={state.threads}
+          views={state.views}
+          selectedThread={thread}
+          selectedView={view?.id}
+          busy={busy || !!running}
+          close={() => setLibraryOpen(false)}
+          open={openItem}
+          rename={(kind, item) => {
+            setLibraryOpen(false);
+            setName(item.name);
+            setNameDialog({ action: "rename", kind, id: item.id });
+          }}
+          remove={(kind, item) => {
+            setLibraryOpen(false);
+            setDeleteDialog({ kind, ...item });
+          }}
+        />
+      )}
+      {deleteDialog && (
+        <Dialog
+          title={`Delete ${deleteDialog.kind === "view" ? "saved view" : "conversation"}`}
+          close={closeDeleteDialog}
+          busy={busy}
+        >
+          <h2>Let this one go?</h2>
+          <p>
+            Delete “{deleteDialog.name}”?{" "}
+            {deleteDialog.kind === "thread"
+              ? "This removes its conversation history."
+              : "Your journal and conversation stay as they are."}
+          </p>
+          <button
+            className="primary-button"
+            disabled={busy}
+            onClick={() =>
+              void work(async () => {
+                await api.call({
+                  action: "delete",
+                  kind: deleteDialog.kind,
+                  id: deleteDialog.id,
+                });
+                if (
+                  deleteDialog.kind === "view" &&
+                  view?.id === deleteDialog.id
+                )
+                  setView(undefined);
+                if (
+                  deleteDialog.kind === "thread" &&
+                  thread === deleteDialog.id
+                ) {
+                  setThread(undefined);
+                  setRuns([]);
+                }
+                closeDeleteDialog();
+                await load();
+              })
+            }
+          >
+            Delete
+          </button>
+          <button
+            className="text-btn"
+            disabled={busy}
+            onClick={closeDeleteDialog}
+          >
+            Keep it
+          </button>
+        </Dialog>
+      )}
+    </main>
   );
 }
