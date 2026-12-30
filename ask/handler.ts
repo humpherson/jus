@@ -104,7 +104,7 @@ export function createAskHandler(deps: Dependencies) {
         const { value, done } = await reader.read();
         if (done) break;
         size += value.length;
-        if (size > 24000) {
+        if (size > 64000) {
           await reader.cancel();
           return reply(413, { message: "Request too large." });
         }
@@ -264,16 +264,39 @@ export function createAskHandler(deps: Dependencies) {
           ),
         );
       }
-      if (body.action === "confirm") {
-        const { error } = await client.rpc("ask_confirm_change", {
-          intent: body.intent,
-        });
+      if (body.action === "confirm" || body.action === "confirmBatch") {
+        const { error } = await client.rpc(
+          body.action === "confirmBatch"
+            ? "ask_confirm_batch"
+            : "ask_confirm_change",
+          {
+            intent: body.intent,
+          },
+        );
+        if (error && body.action === "confirmBatch" && !error.code)
+          return reply(503, {
+            message:
+              "Saving could not be verified. Reload your journal to check these days before trying again.",
+          });
         if (error)
           return reply(409, {
             message:
-              "The change could not be confirmed. Reload the entry and request a fresh confirmation before trying again.",
+              body.action === "confirmBatch"
+                ? "No days were saved. The entries or your access may have changed, or the review expired. Reload and review all days again."
+                : "The change could not be confirmed. Reload the entry and request a fresh confirmation before trying again.",
           });
         return reply(200, { ok: true });
+      }
+      if (body.action === "proposeBatch") {
+        const { data, error } = await client.rpc("ask_propose_batch", {
+          changes: body.changes,
+        });
+        if (error || !data)
+          return reply(409, {
+            message:
+              "These days could not be prepared. Reload the entries and review your check-ins again.",
+          });
+        return reply(200, data);
       }
       if (body.action === "propose") {
         const p = body.proposal;

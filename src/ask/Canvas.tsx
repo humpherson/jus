@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import type { Artifact } from "./api";
-import { querySchema, proposalSchema } from "../../ask/contracts";
+import {
+  querySchema,
+  proposalSchema,
+  batchProposalSchema,
+} from "../../ask/contracts";
 
 const eventSchema = z
   .object({
@@ -217,10 +221,17 @@ export function Canvas({
                   args = z.object({}).strict().parse(message.args);
                 else if (message.name === "getJournal")
                   args = querySchema.parse(message.args);
-                else if (message.name === "proposeChange") {
+                else if (
+                  message.name === "proposeChange" ||
+                  message.name === "proposeChanges"
+                ) {
                   if (Date.now() - lastUserEvent > 5000)
                     throw new Error("Use the form to propose a change");
-                  args = proposalSchema.parse(message.args);
+                  args = (
+                    message.name === "proposeChanges"
+                      ? batchProposalSchema
+                      : proposalSchema
+                  ).parse(message.args);
                 } else throw new Error("Unsupported request");
                 pending++;
                 try {

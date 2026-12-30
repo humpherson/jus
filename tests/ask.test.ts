@@ -314,7 +314,7 @@ it("rejects disabled, originless, oversized and delegated requests without journ
       .status,
   ).toBe(403);
   expect(
-    (await handler(request({ action: "generate", prompt: "x".repeat(25000) })))
+    (await handler(request({ action: "generate", prompt: "x".repeat(65000) })))
       .status,
   ).toBe(413);
   expect((await handler(request({ action: "state" }))).status).toBe(401);

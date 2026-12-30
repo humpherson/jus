@@ -386,6 +386,15 @@ uses an AI turn. Saved views retain their layout when refreshed with current
 data, without using another AI turn. Conversation scrolling follows new content
 only while the reader stays near the bottom, with a Jump to latest action.
 
+Ask jus. can build multi-day check-in forms for up to 31 distinct dates per
+submission. Each date has a chosen mood and optional note (280 Unicode characters).
+A single trusted review shows every proposed check-in and the previous values for
+updates. Saving applies the whole batch in one transaction; a stale entry rejects
+the entire batch. Cancel saves nothing. Bulk removals are not supported.
+This requires migration `202612300003_ask_batch_changes.sql`, an `ask-jus` backend
+release and the corresponding website release. Existing saved forms are unchanged;
+request a multi-day form to use the bulk bridge.
+
 Generated layouts remain freely authored HTML/CSS/SVG/JS, executed in an isolated
 QuickJS interpreter with a trusted display renderer. The studio design guidance
 in `ask/prompt.ts` applies to future generations and requires an `ask-jus` backend

@@ -40,7 +40,8 @@ export async function account(
   let allowed = false,
     generated = !!options.seeded,
     saved = !!options.seeded,
-    entries = 1;
+    entries = 1,
+    pendingBatchCreates = 0;
   let answer =
     options.answer ??
     "Here is your personalised view.\n\n### Your journal summary\n\n| Scope | Coverage |\n| --- | --- |\n| Synthetic period | Recorded days |";
@@ -131,6 +132,35 @@ export async function account(
             note: body.proposal.note,
             previous: null,
           };
+          break;
+        case "proposeBatch":
+          pendingBatchCreates = body.changes.filter(
+            (p: { action: string }) => p.action === "create",
+          ).length;
+          data = {
+            id: run,
+            changes: body.changes.map(
+              (p: {
+                action: string;
+                day: string;
+                mood: string;
+                note: string;
+              }) => ({
+                operation: p.action,
+                day: p.day,
+                mood: p.mood,
+                note: p.note,
+                previous:
+                  p.action === "update"
+                    ? { mood: "amber", note: "Existing synthetic note" }
+                    : null,
+              }),
+            ),
+          };
+          break;
+        case "confirmBatch":
+          entries += pendingBatchCreates;
+          data = { ok: true };
           break;
         case "confirm":
           entries++;

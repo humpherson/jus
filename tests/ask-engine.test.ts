@@ -201,3 +201,21 @@ it("treats interruptions after an await as fatal even when the async promise rej
     engine.dispose();
   }
 });
+
+it("exposes a proposal-only bulk bridge for a full month of Unicode notes", () => {
+  const call = vi.fn(),
+    engine = new GuestEngine(module, call);
+  try {
+    engine.evaluate(
+      `Websandbox.connection.remote.proposeChanges({changes:Array.from({length:31},(_,i)=>({action:'create',day:'2000-01-'+String(i+1).padStart(2,'0'),mood:'amber',note:'😀'.repeat(280)}))})`,
+    );
+    expect(call).toHaveBeenCalledOnce();
+    expect(call.mock.calls[0][1]).toBe("proposeChanges");
+    expect(call.mock.calls[0][2].changes).toHaveLength(31);
+    expect(
+      engine.evaluate("typeof Websandbox.connection.remote.confirmBatch"),
+    ).toBe("undefined");
+  } finally {
+    engine.dispose();
+  }
+});

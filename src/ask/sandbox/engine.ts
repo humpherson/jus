@@ -17,6 +17,7 @@ export const allowedCalls = new Set([
   "getContext",
   "getJournal",
   "proposeChange",
+  "proposeChanges",
 ]);
 
 // No module loader, browser globals, network, filesystem, worker, credential or
@@ -47,7 +48,7 @@ export class GuestEngine {
         json = this.vm.getString(argsHandle);
       if (
         !allowedCalls.has(name) ||
-        json.length > 16384 ||
+        json.length > (name === "proposeChanges" ? 64000 : 16384) ||
         this.pending.size >= 8
       )
         throw new Error("Unsupported request");

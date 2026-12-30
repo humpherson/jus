@@ -13,6 +13,7 @@ export type Intent = {
   note: string | null;
   previous: { mood: "green" | "amber" | "red"; note: string } | null;
 };
+export type BatchIntent = { id: string; changes: Omit<Intent, "id">[] };
 export interface AskApi {
   call<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T>;
 }

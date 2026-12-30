@@ -67,6 +67,8 @@ globals.Websandbox = Object.freeze({
         __hostCall("getContext", JSON.stringify(args)).then(JSON.parse),
       getJournal: (args: unknown) =>
         __hostCall("getJournal", JSON.stringify(args)).then(JSON.parse),
+      proposeChanges: (args: unknown) =>
+        __hostCall("proposeChanges", JSON.stringify(args)).then(JSON.parse),
       proposeChange: (args: unknown) =>
         __hostCall("proposeChange", JSON.stringify(args)).then(JSON.parse),
     }),

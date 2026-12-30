@@ -19,10 +19,10 @@ import { logoUrl } from "../brand";
 import { Library } from "./Library";
 import { useConversationScroll } from "./useConversationScroll";
 import { Dialog } from "../components/Dialog";
-import { moods, todayKey } from "../domain/journal";
-import { formatAskDate } from "../../ask/date-format";
+import { todayKey } from "../domain/journal";
 import {
   proposalSchema,
+  batchProposalSchema,
   querySchema,
   previewFromEvents,
   artifactSchema,
@@ -35,9 +35,11 @@ import {
   type AskState,
   type RunRecord,
   type Intent,
+  type BatchIntent,
 } from "./api";
 import { Canvas, CanvasLoading } from "./Canvas";
 import { Answer } from "./Answer";
+import { JournalConfirmation } from "./JournalConfirmation";
 
 export default function AskPage({
   client,
@@ -83,7 +85,7 @@ export default function AskPage({
   const [threadRefreshKey, setThreadRefreshKey] = useState(0);
   const [threadLoading, setThreadLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [intent, setIntent] = useState<Intent>();
+  const [intent, setIntent] = useState<Intent | BatchIntent>();
   const [notice, setNotice] = useState("");
   const [nameDialog, setNameDialog] = useState<{
     action: "save" | "rename";
@@ -275,12 +277,16 @@ export default function AskPage({
       if (name === "getContext") return { today: todayKey(timezone), timezone };
       if (name === "getJournal")
         return api.call({ action: "query", query: querySchema.parse(args) });
-      if (name === "proposeChange") {
+      if (name === "proposeChange" || name === "proposeChanges") {
         if (!complete) throw new Error("Wait for generation to finish");
-        const proposal = proposalSchema.parse(args);
+        const body =
+          name === "proposeChanges"
+            ? { action: "proposeBatch", ...batchProposalSchema.parse(args) }
+            : { action: "propose", proposal: proposalSchema.parse(args) };
         if (pendingRef.current) throw new Error("A request is pending");
-        const result = await api.call<Intent>({ action: "propose", proposal });
+        const result = await api.call<Intent | BatchIntent>(body);
         if (alive.current && consentRef.current) {
+          setError("");
           setIntent(result);
           setTab("view");
           return { status: "awaiting-confirmation" };
@@ -848,63 +854,31 @@ export default function AskPage({
         </>
       )}
       {intent && (
-        <Dialog
-          title="Confirm journal change"
-          close={() => setIntent(undefined)}
+        <JournalConfirmation
+          intent={intent}
+          error={error}
           busy={busy}
-        >
-          <h2>
-            Confirm {intent.operation === "delete" ? "removal" : "check-in"}
-          </h2>
-          <p>{formatAskDate(intent.day)}</p>
-          {intent.previous && (
-            <div className="ask-confirm-entry">
-              <h3>Currently recorded</h3>
-              <p>{moods[intent.previous.mood].meaning}</p>
-              <p>{intent.previous.note || "No note"}</p>
-            </div>
-          )}
-          {intent.operation !== "delete" && (
-            <div className="ask-confirm-entry">
-              <h3>{intent.previous ? "After this change" : "Your check-in"}</h3>
-              <p>{intent.mood && moods[intent.mood].meaning}</p>
-              <p>{intent.note || "No note"}</p>
-            </div>
-          )}
-          <p className="secondary">
-            Only this change will be saved to your journal.
-          </p>
-          <button
-            className="primary-button"
-            disabled={busy}
-            onClick={() =>
-              void work(async () => {
-                await api.call({ action: "confirm", intent: intent.id });
-                if (!alive.current) return;
-                setIntent(undefined);
-                setRefreshKey((k) => k + 1);
-                setNotice(
-                  intent.operation === "delete"
+          close={() => setIntent(undefined)}
+          confirm={() =>
+            void work(async () => {
+              const batch = "changes" in intent;
+              await api.call({
+                action: batch ? "confirmBatch" : "confirm",
+                intent: intent.id,
+              });
+              if (!alive.current) return;
+              setIntent(undefined);
+              setRefreshKey((k) => k + 1);
+              setNotice(
+                batch
+                  ? `${intent.changes.length} ${intent.changes.length === 1 ? "day" : "days"} saved to your journal.`
+                  : intent.operation === "delete"
                     ? "Entry removed."
                     : "Your day is saved.",
-                );
-              })
-            }
-          >
-            {busy
-              ? "Saving…"
-              : intent.operation === "delete"
-                ? "Confirm removal"
-                : "Save check-in"}
-          </button>
-          <button
-            className="text-btn"
-            disabled={busy}
-            onClick={() => setIntent(undefined)}
-          >
-            Cancel
-          </button>
-        </Dialog>
+              );
+            })
+          }
+        />
       )}
       {nameDialog && (
         <Dialog

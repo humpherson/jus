@@ -3,6 +3,7 @@ import base from "./playwright.config";
 export default defineConfig(base, {
   testMatch: [
     "ask.spec.ts",
+    "ask-batch.spec.ts",
     "ask-sandbox.spec.ts",
     "ask-preview.spec.ts",
     "ask-studio.spec.ts",

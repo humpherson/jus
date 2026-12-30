@@ -36,6 +36,23 @@ export const proposalSchema = z
       .default(""),
   })
   .strict();
+// Bulk submissions save check-ins; deletions retain their individual confirmation.
+export const changesSchema = z
+  .array(
+    proposalSchema.refine(
+      (p) => p.action !== "delete",
+      "Bulk removal is not supported",
+    ),
+  )
+  .min(1)
+  .max(31)
+  .refine(
+    (changes) => new Set(changes.map((p) => p.day)).size === changes.length,
+    "Choose each date once",
+  );
+export const batchProposalSchema = z
+  .object({ changes: changesSchema })
+  .strict();
 export const idSchema = z.string().uuid();
 const name = z.string().trim().min(1).max(80);
 export const requestSchema = z.discriminatedUnion("action", [
@@ -72,6 +89,10 @@ export const requestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("query"), query: querySchema }).strict(),
   z.object({ action: z.literal("propose"), proposal: proposalSchema }).strict(),
   z.object({ action: z.literal("confirm"), intent: idSchema }).strict(),
+  z
+    .object({ action: z.literal("proposeBatch"), changes: changesSchema })
+    .strict(),
+  z.object({ action: z.literal("confirmBatch"), intent: idSchema }).strict(),
 ]);
 
 export type AskEvent = { type: string; [key: string]: unknown };

@@ -263,3 +263,91 @@ it.each(["startup", "worker"])(
     }
   },
 );
+
+it("allows bulk proposals only following a trusted interaction and validates every day", async () => {
+  const worker = {
+    onmessage: null as ((e: MessageEvent) => Promise<void>) | null,
+    onerror: null,
+    postMessage: vi.fn(),
+    terminate: vi.fn(),
+  };
+  const port = {
+    onmessage: null as ((e: MessageEvent) => void) | null,
+    postMessage: vi.fn(),
+    close: vi.fn(),
+  };
+  vi.stubGlobal(
+    "Worker",
+    vi.fn(function () {
+      return worker;
+    }),
+  );
+  vi.stubGlobal(
+    "MessageChannel",
+    class {
+      port1 = port;
+      port2 = {};
+    },
+  );
+  const bridge = vi.fn(async () => ({ status: "awaiting-confirmation" }));
+  const { unmount } = render(
+    <Canvas
+      artifact={{ html: "<button>Review</button>" }}
+      complete
+      refreshKey={0}
+      bridge={bridge}
+    />,
+  );
+  try {
+    const frame = screen.getByTitle("Ask jus. canvas") as HTMLIFrameElement;
+    vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {});
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow,
+        origin: "null",
+        data: {
+          type: "jus-ask-display-ready",
+          instance: new URL(frame.src).searchParams.get("instance"),
+        },
+      }),
+    );
+    port.onmessage!({ data: { type: "ready" } } as MessageEvent);
+    const changes = [
+      {
+        action: "create",
+        day: "2000-01-01",
+        mood: "green",
+        note: "Chosen by user",
+      },
+    ];
+    const call = (args: unknown) =>
+      worker.onmessage!({
+        data: { type: "call", id: 1, name: "proposeChanges", args },
+      } as MessageEvent);
+    await act(async () => {
+      await call({ changes });
+    });
+    expect(bridge).not.toHaveBeenCalled();
+    port.onmessage!({
+      data: {
+        type: "event",
+        sequence: 0,
+        event: { type: "click", target: 1, values: [] },
+      },
+    } as MessageEvent);
+    await act(async () => {
+      await call({ changes: [changes[0], changes[0]] });
+    });
+    expect(bridge).not.toHaveBeenCalled();
+    await act(async () => {
+      await call({ changes });
+    });
+    expect(bridge).toHaveBeenCalledExactlyOnceWith("proposeChanges", {
+      changes,
+    });
+  } finally {
+    unmount();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
