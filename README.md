@@ -376,3 +376,22 @@ Keep backend configuration exclusively in the Edge Function environment;
 
 See [OpenAI's custom MCP setup guide](https://developers.openai.com/api/docs/guides/custom-mcp-server)
 for the current ChatGPT connection flow.
+
+# Ask jus.
+
+The optional website-only generative workspace is prepared behind disabled
+frontend/backend workspace and generation flags. The sandbox uses an isolated
+QuickJS interpreter and trusted display renderer. Dependency remediation uses the pinned
+CopilotKit `2.0.0-rc.85` release candidate; hosted verification and owner review
+still block production activation. See [ASK_JUS.md](docs/ASK_JUS.md) for setup,
+privacy, budget accounting, verification and release gates. No live infrastructure
+is changed by the checked-in implementation.
+
+Workspace access uses `VITE_ASK_ENABLED` (Pages repository variable) and
+`JUS_ASK_ENABLED` (Supabase secret). Paid generation additionally requires
+`VITE_ASK_GENERATION_ENABLED` and `JUS_ASK_GENERATION_ENABLED`. All four default
+false; missing GitHub Pages variables explicitly build as false. Enable these
+only after owner review. Frontend flags are build-time values and require a new
+website deployment; backend switches are read when a function worker starts.
+Existing runs may finish after a switch changes; use the documented cancellation
+path to stop them. OpenAI keys belong only in backend secrets.

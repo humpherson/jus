@@ -11,6 +11,8 @@ CODEX_HANDOVER.md
 .eslintcache
 *.tsbuildinfo
 /supabase/functions/jus-mcp/widget.generated.ts
+/src/ask/sandbox/guest.generated.ts
+/public/ask-renderer.js
 
 # Private security findings, remediation notes and review documentation
 # Keep these in docs/ (already ignored); also protect documents elsewhere.

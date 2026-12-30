@@ -9,10 +9,28 @@ it("restricts connections to the configured origin and never allows inline scrip
   expect(policy).toContain("object-src 'none'");
   expect(policy).toContain("base-uri 'none'");
   expect(policy).toContain("form-action 'self'");
+  expect(policy).toContain("frame-src 'self'");
   expect(policy).not.toContain("frame-ancestors");
   expect(contentSecurityPolicy()).toContain("connect-src 'self';");
   expect(contentSecurityPolicy("http://127.0.0.1:54321")).toContain(
     "http://127.0.0.1:54321",
+  );
+});
+
+it("scopes the relaxed execution policy only to the trusted envelope", () => {
+  const headers = securityHeaders("https://example.supabase.co", true);
+  expect(headers["Content-Security-Policy"]).toContain("frame-src 'none'");
+  expect(headers["Content-Security-Policy"]).not.toContain(
+    "unsafe-inline'; style-src",
+  );
+  expect(headers["Content-Security-Policy"]).toContain("connect-src 'none'");
+  expect(headers["Content-Security-Policy"]).toContain("form-action 'none'");
+  expect(headers["Content-Security-Policy"]).toContain(
+    "frame-ancestors 'self'",
+  );
+  expect(headers["X-Frame-Options"]).toBe("SAMEORIGIN");
+  expect(securityHeaders()["Content-Security-Policy"]).not.toContain(
+    "script-src 'self' 'unsafe-inline'",
   );
 });
 

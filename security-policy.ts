@@ -27,16 +27,28 @@ export function contentSecurityPolicy(supabaseUrl?: string): string {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
-    "frame-src 'none'",
+    "frame-src 'self'",
+    "worker-src 'self'",
   ].join("; ");
 }
 
 // These must be delivered by a server/CDN. GitHub Pages does not apply this
 // object or a _headers file. Preview uses them to exercise the complete policy.
-export function securityHeaders(supabaseUrl?: string): Record<string, string> {
+export const sandboxPolicy =
+  "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+
+export const interpreterPolicy =
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; object-src 'none'";
+
+export function securityHeaders(
+  supabaseUrl?: string,
+  sandbox = false,
+): Record<string, string> {
   return {
-    "Content-Security-Policy": `${contentSecurityPolicy(supabaseUrl)}; frame-ancestors 'none'`,
-    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": sandbox
+      ? `${sandboxPolicy}; frame-ancestors 'self'`
+      : `${contentSecurityPolicy(supabaseUrl)}; frame-ancestors 'none'`,
+    "X-Frame-Options": sandbox ? "SAMEORIGIN" : "DENY",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",

@@ -1,0 +1,10 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.120.1",
+    "@copilotkit/runtime": "npm:@copilotkit/runtime@2.0.0-rc.85",
+    "@ag-ui/client": "npm:@ag-ui/client@1.0.5",
+    "rxjs": "npm:rxjs@7.8.1",
+    "openai": "npm:openai@7.82.1",
+    "zod": "npm:zod@4.6.7"
+  }
+}

@@ -1,7 +1,11 @@
 import { defineConfig } from "vitest/config";
 import { loadEnv } from "vite";
 import { publicConfig } from "./src/data/config";
-import { contentSecurityPolicy, securityHeaders } from "./security-policy";
+import {
+  contentSecurityPolicy,
+  securityHeaders,
+  interpreterPolicy,
+} from "./security-policy";
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), "VITE_");
   // Reject invalid/privileged configuration before Vite can embed it into an artifact.
@@ -17,6 +21,21 @@ export default defineConfig(({ mode, command }) => {
   }
   return {
     plugins: [
+      {
+        name: "jus-preview-headers",
+        configurePreviewServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const sandbox = req.url?.split("?")[0] === "/ask-sandbox.html";
+            for (const [name, value] of Object.entries(
+              securityHeaders(env.VITE_SUPABASE_URL, sandbox),
+            ))
+              res.setHeader(name, value);
+            if (req.url?.match(/^\/assets\/ask-worker-[\w-]+\.js(?:\?|$)/))
+              res.setHeader("Content-Security-Policy", interpreterPolicy);
+            next();
+          });
+        },
+      },
       {
         name: "jus-security-policy",
         apply: "build",
@@ -40,7 +59,8 @@ export default defineConfig(({ mode, command }) => {
         },
       },
     ],
-    preview: { headers: securityHeaders(env.VITE_SUPABASE_URL) },
+    preview: {},
+    worker: { format: "es" },
     optimizeDeps: { entries: ["index.html"] },
     build: {
       rollupOptions: {

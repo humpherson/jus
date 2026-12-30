@@ -53,6 +53,8 @@ async function account(page: Page, connection = { active: true }) {
           : [];
     if (path.endsWith("/delete-account"))
       data = { message: "Account deleted." };
+    if (path.endsWith("/ask-jus"))
+      data = { consent: null, threads: [], views: [], remainingTurns: 5 };
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -77,7 +79,7 @@ for (const width of [320, 390, 768, 1100, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const calls = await account(page);
     if (width < 681) {
-      await expect(page.locator(".bottom-nav .nav-item")).toHaveCount(3);
+      await expect(page.locator(".bottom-nav .nav-item")).toHaveCount(4);
       await expect(
         page.locator(".mobile-header").getByRole("link", { name: "Sign out" }),
       ).toHaveCount(0);
@@ -108,7 +110,7 @@ for (const width of [320, 390, 768, 1100, 1440]) {
         page.locator(".mobile-header").getByRole("link", { name: "Settings" }),
       ).toHaveAttribute("aria-current", "page");
     const panels = page.locator(".settings-grid > .card");
-    await expect(panels).toHaveCount(5);
+    await expect(panels).toHaveCount(6);
     await expect(
       page.getByRole("link", { name: "Connections", exact: true }),
     ).toBeVisible();
@@ -205,7 +207,7 @@ for (const width of [320, 390, 768, 1100, 1440]) {
       page.getByRole("button", { name: "Permanently delete my account" }),
     ).toBeDisabled();
     await expect(page.locator(".sidebar")).toHaveCount(1);
-    await expect(page.locator(".bottom-nav .nav-item")).toHaveCount(3);
+    await expect(page.locator(".bottom-nav .nav-item")).toHaveCount(4);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

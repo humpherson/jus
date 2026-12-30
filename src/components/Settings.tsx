@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { AppLayout } from "./AppLayout";
+import { AskSettings } from "../ask/AskSettings";
 import release from "../../release.config.json";
 import {
   ArrowLeft,
@@ -189,6 +190,17 @@ export function Settings({
               </Link>
             </div>
           </section>
+          {import.meta.env.VITE_ASK_ENABLED === "true" && (
+            <section
+              className="card settings-panel settings-ask"
+              aria-labelledby="ask-settings-heading"
+            >
+              <CardHeading id="ask-settings-heading" icon={ShieldCheck}>
+                Ask jus.
+              </CardHeading>
+              <AskSettings client={client} />
+            </section>
+          )}
         </div>
       )}
     </AppLayout>
@@ -585,7 +597,8 @@ function DeleteSettings({
     <>
       <p>
         This permanently removes your jus. account, moods, notes, journal
-        settings and connected-app access. You cannot undo it.
+        settings, Ask jus. conversations and views, and connected-app access.
+        You cannot undo it.
       </p>
       <p className="secondary">
         Previously shared ChatGPT conversations and downloaded files are not

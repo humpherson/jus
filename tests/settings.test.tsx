@@ -20,6 +20,8 @@ query.select.mockReturnValue(query);
 query.eq.mockReturnValue(query);
 const client = { from: vi.fn(() => query) } as unknown as SupabaseClient;
 beforeEach(() => {
+  // Owner-local feature flags must not change this baseline navigation test.
+  vi.stubEnv("VITE_ASK_ENABLED", "false");
   connectionResult.mockResolvedValue({
     data: [{ client_id: "chatgpt" }],
     error: null,

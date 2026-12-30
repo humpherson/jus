@@ -64,6 +64,9 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_ACCOUNT_DELETION_ENABLED: ${{ vars.VITE_ACCOUNT_DELETION_ENABLED }}
+          # Explicit defaults override any build-machine env files.
+          VITE_ASK_ENABLED: ${{ vars.VITE_ASK_ENABLED || 'false' }}
+          VITE_ASK_GENERATION_ENABLED: ${{ vars.VITE_ASK_GENERATION_ENABLED || 'false' }}
         run: |
           test -n "$VITE_SUPABASE_URL" || { echo 'Set the VITE_SUPABASE_URL repository variable'; exit 1; }
           test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo 'Set the VITE_SUPABASE_PUBLISHABLE_KEY repository variable'; exit 1; }

@@ -60,6 +60,21 @@ export function PublicInfo({
                 ChatGPT.
               </p>
               <p>
+                Ask jus. is a separate, optional website feature. After explicit
+                permission, your questions and requested dates, moods and notes
+                are sent to OpenAI to generate responses and interfaces. API
+                data is not used for training by default; abuse-monitoring
+                content may be retained for up to 30 days, subject to provider
+                exceptions.
+              </p>
+              <p>
+                Ask jus. conversations and named views are stored privately in
+                your account. They can retain past notes after you edit or
+                remove a journal entry. Settings lets you withdraw permission or
+                delete this history. Account deletion removes your stored Ask
+                jus. data; provider retention follows its separate policies.
+              </p>
+              <p>
                 For privacy questions or requests to access, correct or delete
                 your data, contact <SupportContact />. You can also raise a
                 concern with the{" "}

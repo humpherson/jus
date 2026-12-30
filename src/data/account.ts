@@ -10,6 +10,10 @@ export function reauthenticationClient() {
   if (!config) throw new Error("Account access is unavailable.");
   return createClient(config.url, config.key, {
     auth: {
+      // A non-persistent client still uses BroadcastChannel. Give password
+      // verification its own channel so its sign-out cannot clear the app
+      // session before the trusted completion handler shows the result.
+      storageKey: "jus-password-verification",
       persistSession: false,
       autoRefreshToken: false,
       detectSessionInUrl: false,

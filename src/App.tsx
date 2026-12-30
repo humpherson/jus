@@ -1,6 +1,14 @@
 import { routePath } from "./paths";
 import { brand } from "./brand";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Link,
   Navigate,
@@ -23,6 +31,7 @@ import { PublicInfo } from "./components/PublicInfo";
 import { Settings } from "./components/Settings";
 import type { AccountCompletion } from "./data/account";
 const client = configuredClient();
+const AskPage = lazy(() => import("./ask/AskPage"));
 
 export function App() {
   return (
@@ -369,7 +378,17 @@ export function AccountApp({ client }: { client: SupabaseClient }) {
         </section>
       </main>
     );
-  return (
+  return pathname === "/ask" && import.meta.env.VITE_ASK_ENABLED === "true" ? (
+    <Suspense
+      fallback={
+        <main className="auth-page">
+          <p role="status">Opening Ask jus.…</p>
+        </main>
+      }
+    >
+      <AskPage key={identity} client={client} timezone={timezone!} />
+    </Suspense>
+  ) : (
     <JournalRoutes key={identity} repository={repository} timezone={timezone} />
   );
 }

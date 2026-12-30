@@ -69,6 +69,7 @@ export function RouteEffects() {
       "/": "My days",
       "/trends": "Trends",
       "/notes": "Notes",
+      "/ask": "Ask jus.",
       "/sign-out": "Sign out",
       "/sign-in": "Sign in",
       "/sign-up": "Create account",

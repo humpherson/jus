@@ -452,7 +452,8 @@
   "functions": {
     "jus-mcp": { "verify_jwt": false },
     // The handler validates Auth identity and requires current-password proof.
-    "delete-account": { "verify_jwt": false }
+    "delete-account": { "verify_jwt": false },
+    "ask-jus": { "verify_jwt": false }
   },
 
   "edge_runtime": {

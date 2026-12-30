@@ -6,6 +6,7 @@ import {
   NotebookPen,
   LogOut,
   Settings,
+  MessageCircle,
 } from "lucide-react";
 import { brand } from "../brand";
 import { Brand } from "./visuals";
@@ -29,6 +30,9 @@ export function AppLayout({
       ["/", CalendarDays, "My days"],
       ["/trends", ChartNoAxesColumnIncreasing, "Trends"],
       ["/notes", NotebookPen, "Notes"],
+      ...(!demo && import.meta.env.VITE_ASK_ENABLED === "true"
+        ? [["/ask", MessageCircle, "Ask jus."] as const]
+        : []),
     ] as const
   ).map(([path, Icon, label]) => (
     <NavLink

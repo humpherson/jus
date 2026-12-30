@@ -5,6 +5,7 @@ import { copyFile, mkdir, writeFile } from "node:fs/promises";
 const routes = [
   "trends",
   "notes",
+  "ask",
   "sign-out",
   "sign-in",
   "sign-up",

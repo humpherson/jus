@@ -161,3 +161,57 @@ a.brand{text-decoration:none}
 .info-button-primary:active:not(:disabled){background:#1e486f;border-color:#1e486f}
 .info-button-primary:disabled{background:#e9eef4;color:#52667b;border-color:#d5dee8}
 .info-back:disabled{opacity:.6;cursor:default}
+
+/* Ask jus. shares the journal's typography, colours and navigation. */
+.settings-ask { grid-column:1 / -1; }
+.ask-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:28px; }
+.ask-heading h1 { margin:10px 0; font-size:44px; line-height:1.15; letter-spacing:-1.8px; font-weight:750; }
+.ask-heading>svg { color:#3678b4; }
+.ask-consent { padding:28px; max-width:760px; margin-bottom:24px; }
+.ask-consent p { margin:18px 0; line-height:1.65; }
+.ask-toolbar { display:flex; gap:12px; align-items:end; flex-wrap:wrap; margin-bottom:20px; }
+.ask-toolbar label { display:grid; gap:7px; font-size:.85rem; min-width:150px; flex:1; }
+.ask-toolbar select { width:100%; }
+.ask-toolbar button { display:inline-flex; align-items:center; gap:6px; min-height:44px; }
+.ask-toolbar .outline-button { width:auto; flex:0 0 auto; justify-content:center; padding:12px 16px; }
+.ask-workspace { display:grid; grid-template-columns:minmax(270px,.85fr) minmax(300px,1.15fr); gap:20px; align-items:stretch; }
+.ask-chat,.ask-view { min-width:0; padding:0; overflow:hidden; display:flex; flex-direction:column; min-height:600px; }
+.ask-messages { padding:24px; overflow:auto; height:440px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.ask-turn { margin-bottom:24px; line-height:1.65; }
+.ask-question { padding:14px 18px; border-radius:18px; background:var(--blue-light,#e6f0fb); margin-bottom:18px; font-weight:650; }
+.ask-empty { margin:auto; text-align:center; padding:40px 24px; color:var(--muted,#526b84); }
+.ask-empty svg { margin:0 auto 20px; }
+.ask-empty h2 { margin-bottom:16px; color:var(--ink,#254c73); }
+.ask-composer { padding:18px; margin-top:auto; border-top:1px solid var(--line,#dce5ef); }
+.ask-composer label { display:block; margin-bottom:9px; font-size:.85rem; }
+.ask-composer textarea { display:block; resize:vertical; min-height:90px; width:100%; background:#f5f9ff; border:1px solid #b9ccdf; border-radius:14px; padding:12px; color:inherit; font:inherit; }
+.ask-composer-actions { display:flex; gap:10px; align-items:center; justify-content:space-between; margin-top:12px; }
+.ask-composer button { display:inline-flex; align-items:center; gap:8px; min-height:44px; }
+.ask-composer small { display:block; }
+.ask-view-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:18px; border-bottom:1px solid #dce5ef; }
+.ask-view-toolbar h2 { margin-right:auto; font-size:1.1rem; }
+.ask-view-toolbar button { display:inline-flex; align-items:center; gap:6px; min-height:44px; }
+.ask-canvas-frame { display:block; width:100%; height:600px; border:0; background:white; flex:1; min-height:480px; }
+.ask-view>p { padding:12px 18px; }
+.ask-confirm-entry { margin:16px 0; padding:16px; border-radius:16px; background:#edf4fc; white-space:pre-wrap; overflow-wrap:anywhere; }
+.ask-confirm-entry h3 { font-size:.9rem; margin-bottom:8px; }
+.ask-tabs { display:none; }
+@media(max-width:1000px) { .ask-workspace { grid-template-columns:minmax(240px,1fr) minmax(260px,1fr); gap:12px; } }
+@media(max-width:680px) {
+  .ask-heading { margin-bottom:24px; }
+  .ask-heading h1 { font-size:34px; letter-spacing:-1.5px; }
+  .ask-toolbar { gap:10px; }
+  .ask-toolbar label { min-width:calc(50% - 10px); }
+  .ask-workspace { display:block; }
+  .ask-chat,.ask-view { min-height:540px; }
+  .ask-messages { height:340px; padding:18px; }
+  .ask-tabs { display:flex; gap:8px; margin-bottom:16px; background:#e4edf8; padding:5px; border-radius:16px; }
+  .ask-tabs button { flex:1; border:0; background:transparent; color:inherit; border-radius:12px; min-height:44px; font:inherit; }
+  .ask-tabs button[aria-selected="true"] { background:white; box-shadow:0 2px 6px #244a7020; }
+  .ask-show-chat .ask-view,.ask-show-view .ask-chat { display:none; }
+  .ask-composer-actions { align-items:flex-end; }
+  .ask-composer-actions small { max-width:150px; font-size:.73rem; }
+  .ask-consent { padding:22px; }
+  .ask-canvas-frame { height:540px; }
+  .bottom-nav { grid-template-columns:repeat(auto-fit,minmax(0,1fr)); }
+}
