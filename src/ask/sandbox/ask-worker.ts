@@ -7,6 +7,7 @@ import RELEASE_SYNC from "@jitl/quickjs-wasmfile-release-sync";
 import wasmUrl from "@jitl/quickjs-wasmfile-release-sync/wasm?url";
 import { GuestEngine, type CanvasEvent } from "./engine";
 import type { Artifact } from "../api";
+import { CanvasRuntimeError } from "./failure";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 let engine: GuestEngine | undefined;
@@ -20,13 +21,16 @@ const report = (html: string | undefined) => {
     scope.postMessage({ type: "paint", html, css, sequence });
   }
 };
-function fail() {
+function fail(error: unknown) {
   clearInterval(timer);
   try {
     engine?.dispose();
   } finally {
     engine = undefined;
-    scope.postMessage({ type: "error" });
+    scope.postMessage({
+      type: "error",
+      reason: error instanceof CanvasRuntimeError ? error.reason : "execution",
+    });
   }
 }
 scope.onmessage = async ({ data }) => {
@@ -38,6 +42,7 @@ scope.onmessage = async ({ data }) => {
       engine = new GuestEngine(module, (id, name, args) =>
         scope.postMessage({ type: "call", id, name, args }),
       );
+      scope.postMessage({ type: "started" });
       css = String(data.artifact.css ?? "");
       report(
         engine.mount(
@@ -48,8 +53,8 @@ scope.onmessage = async ({ data }) => {
       timer = setInterval(() => {
         try {
           if (engine) report(engine.tick());
-        } catch {
-          fail();
+        } catch (error) {
+          fail(error);
         }
       }, 100);
     } else if (data.type === "event" && engine) {
@@ -58,7 +63,7 @@ scope.onmessage = async ({ data }) => {
     } else if (data.type === "result" && engine)
       report(engine.settle(data.id, data.value, data.error));
     scope.postMessage({ type: "idle", operation: data.operation });
-  } catch {
-    fail();
+  } catch (error) {
+    fail(error);
   }
 };

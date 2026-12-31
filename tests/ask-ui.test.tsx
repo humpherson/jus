@@ -233,6 +233,9 @@ it.each(["startup", "worker"])(
           }),
         );
         port.onmessage!({ data: { type: "ready" } } as MessageEvent);
+        (worker.onmessage as unknown as (event: MessageEvent) => void)({
+          data: { type: "started" },
+        } as MessageEvent);
       }
       await act(async () => {
         vi.advanceTimersByTime(2000);
@@ -250,7 +253,7 @@ it.each(["startup", "worker"])(
       });
       expect(screen.queryByRole("alert")).toBeNull();
       await act(async () => {
-        vi.advanceTimersByTime(2001);
+        vi.advanceTimersByTime(stage === "startup" ? 25001 : 2001);
       });
       expect(screen.getByRole("alert")).toBeVisible();
       expect(frame).toHaveAttribute("src", "about:blank");
@@ -347,6 +350,163 @@ it("allows bulk proposals only following a trusted interaction and validates eve
     });
   } finally {
     unmount();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("waits for slow worker boot and separates startup failures from execution limits", async () => {
+  vi.useFakeTimers();
+  const worker = {
+    onmessage: null as ((event: MessageEvent) => Promise<void>) | null,
+    onerror: null,
+    postMessage: vi.fn(),
+    terminate: vi.fn(),
+  };
+  const port = {
+    onmessage: null as ((event: MessageEvent) => void) | null,
+    postMessage: vi.fn(),
+    close: vi.fn(),
+  };
+  vi.stubGlobal(
+    "Worker",
+    vi.fn(function () {
+      return worker;
+    }),
+  );
+  vi.stubGlobal(
+    "MessageChannel",
+    class {
+      port1 = port;
+      port2 = {};
+    },
+  );
+  const { unmount } = render(
+    <Canvas
+      artifact={{ html: "<h1>Slow engine</h1>" }}
+      complete
+      refreshKey={0}
+      bridge={vi.fn()}
+    />,
+  );
+  try {
+    const frame = screen.getByTitle("Ask jus. canvas") as HTMLIFrameElement;
+    vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {});
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow,
+        origin: "null",
+        data: {
+          type: "jus-ask-display-ready",
+          instance: new URL(frame.src).searchParams.get("instance"),
+        },
+      }),
+    );
+    port.onmessage!({ data: { type: "ready" } } as MessageEvent);
+    await act(async () => {
+      vi.advanceTimersByTime(12000);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(worker.terminate).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(19001);
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "view engine could not finish loading",
+    );
+    expect(screen.getByRole("alert")).not.toHaveTextContent("exceeded");
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(
+      screen.getByRole("button", { name: "Reload workspace" }),
+    ).toBeVisible();
+  } finally {
+    unmount();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("keeps a healthy worker alive after a scheduler pause without a visibility event", async () => {
+  vi.useFakeTimers();
+  let time = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+  const worker = {
+    onmessage: null as ((event: MessageEvent) => Promise<void>) | null,
+    onerror: null,
+    postMessage: vi.fn(),
+    terminate: vi.fn(),
+  };
+  const port = {
+    onmessage: null as ((event: MessageEvent) => void) | null,
+    postMessage: vi.fn(),
+    close: vi.fn(),
+  };
+  vi.stubGlobal(
+    "Worker",
+    vi.fn(function () {
+      return worker;
+    }),
+  );
+  vi.stubGlobal(
+    "MessageChannel",
+    class {
+      port1 = port;
+      port2 = {};
+    },
+  );
+  const { unmount } = render(
+    <Canvas
+      artifact={{ html: "<h1>Healthy view</h1>" }}
+      complete
+      refreshKey={0}
+      bridge={vi.fn()}
+    />,
+  );
+  try {
+    const frame = screen.getByTitle("Ask jus. canvas") as HTMLIFrameElement;
+    vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {});
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow,
+        origin: "null",
+        data: {
+          type: "jus-ask-display-ready",
+          instance: new URL(frame.src).searchParams.get("instance"),
+        },
+      }),
+    );
+    port.onmessage!({ data: { type: "ready" } } as MessageEvent);
+    await act(async () => {
+      await worker.onmessage!({ data: { type: "started" } } as MessageEvent);
+    });
+    await act(async () => {
+      time = 1000;
+      vi.advanceTimersByTime(1000);
+    });
+    await act(async () => {
+      // Simulate suspended host timers and a matching wall-clock jump. No
+      // visibilitychange is delivered, as with some occluded/suspended windows.
+      time += 60000;
+      vi.setSystemTime(Date.now() + 60000);
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(worker.terminate).not.toHaveBeenCalled();
+    await act(async () => {
+      for (const [message] of worker.postMessage.mock.calls)
+        await worker.onmessage!({
+          data: { type: "idle", operation: message.operation },
+        } as MessageEvent);
+      port.onmessage!({ data: { type: "painted" } } as MessageEvent);
+      time += 1000;
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(frame).not.toHaveAttribute("src", "about:blank");
+  } finally {
+    unmount();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   }

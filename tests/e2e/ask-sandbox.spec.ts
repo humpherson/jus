@@ -247,3 +247,78 @@ for (const width of [390, 1440])
     ).toMatchObject({ day: "2026-12-30", note: "On 2026-12-30" });
     expect(calls.filter((call) => call.action === "confirm")).toHaveLength(0);
   });
+
+test("slow worker downloads keep the saved view loading without a false runtime limit", async ({
+  page,
+}) => {
+  await account(page, defaultArtifact, { seeded: true });
+  await page
+    .getByRole("button", { name: "Allow journal sharing with OpenAI" })
+    .click();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let downloading = false;
+  await page.route("**/*.wasm", async (route) => {
+    downloading = true;
+    await held;
+    await route.continue();
+  });
+  await openSaved(page);
+  await expect.poll(() => downloading).toBe(true);
+  await page.waitForTimeout(9500);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.getByRole("status").filter({ hasText: "Loading your view…" }),
+  ).toBeVisible();
+  release();
+  const frame = page.frameLocator('iframe[title="Ask jus. canvas"]');
+  await expect(
+    frame.getByText("1 recorded days", { exact: true }),
+  ).toBeVisible();
+  await frame.getByLabel("A generated note").fill("Still interactive");
+  await expect(frame.getByLabel("A generated note")).toHaveValue(
+    "Still interactive",
+  );
+});
+test("generated script failures are distinct from resource limits and omit private exception text", async ({
+  page,
+}) => {
+  await account(
+    page,
+    {
+      ...defaultArtifact,
+      jsFunctions: "throw new Error('Private text must not be displayed')",
+      jsExpressions: [],
+    },
+    { seeded: true },
+  );
+  await page
+    .getByRole("button", { name: "Allow journal sharing with OpenAI" })
+    .click();
+  await openSaved(page);
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("The generated view could not run.");
+  await expect(alert).not.toContainText("exceeded its limits");
+  await expect(alert).not.toContainText("Private text");
+});
+
+test("failed engine downloads offer a workspace reload without claiming a script limit", async ({
+  page,
+}) => {
+  await account(page, defaultArtifact, { seeded: true });
+  await page
+    .getByRole("button", { name: "Allow journal sharing with OpenAI" })
+    .click();
+  await page.route("**/*.wasm", (route) => route.abort());
+  await openSaved(page);
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText(
+    "The view engine could not finish loading.",
+  );
+  await expect(
+    alert.getByRole("button", { name: "Reload workspace" }),
+  ).toBeVisible();
+  await expect(alert).not.toContainText("exceeded its limits");
+});

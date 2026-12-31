@@ -6,6 +6,7 @@ import type {
 } from "quickjs-emscripten";
 import guestSource from "./guest.generated";
 import type { Artifact } from "../api";
+import { CanvasRuntimeError } from "./failure";
 
 export type CanvasEvent = {
   type: "click" | "input" | "change" | "submit" | "keydown";
@@ -83,7 +84,10 @@ export class GuestEngine {
     const result = this.vm.evalCode(code, "generated-view.js");
     if (result.error) {
       result.error.dispose();
-      throw new Error("The generated view could not run within its limits.");
+      throw new CanvasRuntimeError(
+        this.interrupted ? "limit" : "execution",
+        "The generated view could not run within its limits.",
+      );
     }
     let value: unknown;
     try {
@@ -98,14 +102,23 @@ export class GuestEngine {
     const jobs = this.runtime.executePendingJobs(100);
     if (jobs.error) {
       jobs.error.dispose();
-      throw new Error("The generated view could not complete its work.");
+      throw new CanvasRuntimeError(
+        this.interrupted ? "limit" : "execution",
+        "The generated view could not complete its work.",
+      );
     }
     // An interrupt inside an async function can become a rejected guest
     // promise rather than an executePendingJobs error. It is still fatal.
     if (this.interrupted)
-      throw new Error("The generated view exceeded its CPU limit.");
+      throw new CanvasRuntimeError(
+        "limit",
+        "The generated view exceeded its CPU limit.",
+      );
     if (this.runtime.hasPendingJob())
-      throw new Error("The generated view scheduled too much work.");
+      throw new CanvasRuntimeError(
+        "limit",
+        "The generated view scheduled too much work.",
+      );
   }
   mount(artifact: Partial<Artifact>, complete: boolean) {
     this.evaluate(`__jusGuest.init(${JSON.stringify(artifact.html ?? "")});`);
@@ -119,7 +132,8 @@ export class GuestEngine {
   }
   snapshot(): string {
     const html = String(this.evaluate("__jusGuest.snapshot()"));
-    if (html.length > 262144) throw new Error("View is too large");
+    if (html.length > 262144)
+      throw new CanvasRuntimeError("limit", "View is too large");
     return html;
   }
   dispatch(event: CanvasEvent) {
@@ -137,7 +151,8 @@ export class GuestEngine {
     this.deadline = Date.now() + 100;
     this.interrupted = false;
     const json = JSON.stringify(value ?? null);
-    if (json.length > 262144) throw new Error("Journal response is too large");
+    if (json.length > 262144)
+      throw new CanvasRuntimeError("limit", "Journal response is too large");
     const handle = this.vm.newString(error ?? json);
     try {
       if (error) promise.reject(handle);

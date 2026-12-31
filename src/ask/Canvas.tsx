@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import type { Artifact } from "./api";
+import { CanvasClock } from "./watchdog";
+import {
+  canvasFailure,
+  canvasFailureMessages,
+  type CanvasFailure,
+} from "./sandbox/failure";
 import {
   querySchema,
   proposalSchema,
@@ -48,7 +54,7 @@ export function Canvas({
 }) {
   const frame = useRef<HTMLIFrameElement>(null),
     bridgeRef = useRef(bridge);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<CanvasFailure>();
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     bridgeRef.current = bridge;
@@ -56,19 +62,21 @@ export function Canvas({
   useEffect(() => {
     const element = frame.current;
     if (!element) return;
-    setFailed(false);
+    setFailed(undefined);
     setLoading(true);
     const instance = crypto.randomUUID();
     let alive = true,
       connected = false,
       worker: Worker | undefined,
       channel: MessageChannel | undefined;
+    const clock = new CanvasClock(
+      undefined,
+      document.visibilityState === "visible",
+    );
+    const activeTime = () => clock.now(document.visibilityState === "visible");
+    let phase: "display" | "worker" | "ready" | "preview" = "display";
+    let phaseStarted = activeTime();
     let heartbeat: ReturnType<typeof setInterval> | undefined;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    let startupPending = true,
-      startupRemaining = 8000,
-      startupArmedAt = Date.now(),
-      hiddenAt = document.visibilityState === "hidden" ? Date.now() : undefined;
     let nextOperation = 0,
       lastUserEvent = 0,
       pending = 0,
@@ -76,7 +84,6 @@ export function Canvas({
       calls = 0;
     const operations = new Map<number, number>();
     const stop = () => {
-      clearTimeout(timeout);
       clearInterval(heartbeat);
       operations.clear();
       window.removeEventListener("message", displayReady);
@@ -93,62 +100,48 @@ export function Canvas({
         channel = undefined;
       }
     };
-    const fail = () => {
+    const fail = (reason: CanvasFailure = "execution") => {
       if (!alive) return;
       alive = false;
       stop();
       // Navigation clears the trusted display even if its port has stopped.
       // No late worker paint or bridge response may revive a failed session.
       element.src = "about:blank";
-      setFailed(true);
+      setFailed(reason);
       setLoading(false);
     };
     const send = (data: Record<string, unknown>) => {
       if (!worker || !alive) return;
       const operation = ++nextOperation;
-      operations.set(operation, Date.now());
+      operations.set(operation, activeTime());
       worker.postMessage({ ...data, operation });
     };
-    const armStartup = () => {
-      if (!startupPending || hiddenAt !== undefined) return;
-      startupArmedAt = Date.now();
-      timeout = setTimeout(fail, Math.max(0, startupRemaining));
-    };
     const startHeartbeat = () => {
-      if (!worker || heartbeat !== undefined || hiddenAt !== undefined) return;
+      if (heartbeat !== undefined) return;
       heartbeat = setInterval(() => {
+        const now = activeTime();
+        if (document.visibilityState !== "visible") return;
         if (
-          [...operations.values()].some((start) => Date.now() - start > 8000)
+          (phase === "display" || phase === "worker") &&
+          now - phaseStarted > 30000
         ) {
-          fail();
+          fail(phase === "display" ? "display-start" : "worker-start");
           return;
         }
-        send({ type: "ping" });
+        if (
+          phase === "ready" &&
+          [...operations.values()].some((start) => now - start > 8000)
+        ) {
+          fail("unresponsive");
+          return;
+        }
+        if (worker && phase === "ready") send({ type: "ping" });
       }, 1000);
     };
     function visibility() {
-      if (!alive) return;
-      if (document.visibilityState === "hidden") {
-        if (hiddenAt !== undefined) return;
-        hiddenAt = Date.now();
-        if (startupPending) {
-          startupRemaining -= hiddenAt - startupArmedAt;
-          clearTimeout(timeout);
-          timeout = undefined;
-        }
-        clearInterval(heartbeat);
-        heartbeat = undefined;
-      } else if (hiddenAt !== undefined) {
-        const now = Date.now(),
-          paused = now - hiddenAt;
-        // Browser suspension is not interpreter CPU time. Retain the active
-        // time already spent and every pending operation, including mount.
-        for (const [id, start] of operations)
-          operations.set(id, start < hiddenAt ? start + paused : now);
-        hiddenAt = undefined;
-        armStartup();
-        startHeartbeat();
-      }
+      // Reset the sampling boundary on either transition. A browser may also
+      // suspend timers without delivering visibilitychange; CanvasClock detects it.
+      activeTime();
     }
     const mount = () => {
       if (!alive || connected) return;
@@ -161,12 +154,11 @@ export function Canvas({
         if (data?.type === "painted" && started) {
           setLoading(false);
         } else if (data?.type === "display-error" && started) {
-          fail();
+          fail("display");
         } else if (data?.type === "ready" && !started) {
           started = true;
-          startupPending = false;
-          clearTimeout(timeout);
-          timeout = undefined;
+          phase = complete ? "worker" : "preview";
+          phaseStarted = activeTime();
           if (!complete) {
             port.postMessage({
               type: "paint",
@@ -178,7 +170,7 @@ export function Canvas({
             return;
           }
           if (JSON.stringify(artifact).length > 262144) {
-            fail();
+            fail("limit");
             return;
           }
           worker = new Worker(
@@ -187,10 +179,16 @@ export function Canvas({
           );
           worker.onerror = (event) => {
             event.preventDefault();
-            fail();
+            fail(phase === "worker" ? "worker-start" : "execution");
           };
           worker.onmessage = async ({ data: message }) => {
             if (!alive) return;
+            if (message?.type === "started") {
+              phase = "ready";
+              const now = activeTime();
+              for (const id of operations.keys()) operations.set(id, now);
+              return;
+            }
             if (message?.type === "idle") {
               operations.delete(message.operation);
               return;
@@ -200,11 +198,16 @@ export function Canvas({
                 typeof message.html !== "string" ||
                 message.html.length > 262144
               ) {
-                fail();
+                fail("limit");
                 return;
               }
               port.postMessage({ ...message, interactive: true });
-            } else if (message?.type === "error") fail();
+            } else if (message?.type === "error")
+              fail(
+                phase === "worker" && message.reason !== "limit"
+                  ? "worker-start"
+                  : canvasFailure(message.reason),
+              );
             else if (
               message?.type === "call" &&
               Number.isSafeInteger(message.id)
@@ -280,7 +283,7 @@ export function Canvas({
     // Only the trusted renderer can start this particular frame session.
     window.addEventListener("message", displayReady);
     document.addEventListener("visibilitychange", visibility);
-    armStartup();
+    startHeartbeat();
     element.src = `/ask-sandbox.html?instance=${instance}`;
     return () => {
       alive = false;
@@ -293,8 +296,19 @@ export function Canvas({
       {loading && <CanvasLoading />}
       {failed && (
         <p role="alert">
-          This view stopped or exceeded its limits. Refresh the view to try
-          again.
+          {canvasFailureMessages[failed]}
+          {(failed === "display-start" || failed === "worker-start") && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => window.location.reload()}
+              >
+                Reload workspace
+              </button>
+            </>
+          )}
         </p>
       )}
       <iframe
