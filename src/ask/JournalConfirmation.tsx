@@ -24,7 +24,7 @@ export function JournalConfirmation({
       title={batch ? "Confirm journal changes" : "Confirm journal change"}
       close={close}
       busy={busy}
-      className={batch ? "ask-batch-confirm" : ""}
+      className={`ask-journal-confirm${batch ? " ask-batch-confirm" : ""}`}
     >
       <h2>
         {batch
@@ -45,7 +45,7 @@ export function JournalConfirmation({
             className={batch ? "ask-batch-entry" : undefined}
             aria-label={formatAskDate(change.day)}
           >
-            <p className={batch ? "ask-batch-date" : undefined}>
+            <p className={batch ? "ask-batch-date" : "ask-confirm-date"}>
               {formatAskDate(change.day)}
             </p>
             {batch && (
@@ -76,7 +76,7 @@ export function JournalConfirmation({
           </section>
         ))}
       </div>
-      <p className="secondary">
+      <p className="secondary ask-confirm-description">
         {batch
           ? "All listed days will be saved together. If an entry has changed, nothing will be saved; reload and review again."
           : "Only this change will be saved to your journal."}
@@ -86,7 +86,10 @@ export function JournalConfirmation({
           {error}
         </p>
       )}
-      <div className={batch ? "ask-batch-actions" : undefined}>
+      <div className="ask-confirm-actions">
+        <button className="ask-confirm-cancel" disabled={busy} onClick={close}>
+          Cancel
+        </button>
         <button className="primary-button" disabled={busy} onClick={confirm}>
           {busy
             ? "Saving…"
@@ -95,9 +98,6 @@ export function JournalConfirmation({
               : intent.operation === "delete"
                 ? "Confirm removal"
                 : "Save check-in"}
-        </button>
-        <button className="text-btn" disabled={busy} onClick={close}>
-          Cancel
         </button>
       </div>
     </Dialog>

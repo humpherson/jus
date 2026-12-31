@@ -57,7 +57,48 @@ for (const width of [320, 390, 768, 1024, 1440])
     await expect(
       page.getByRole("dialog", { name: "Confirm journal change" }),
     ).toBeVisible();
-    await expect(page.getByRole("dialog")).toContainText("My chosen note");
+    const confirmation = page.getByRole("dialog", {
+      name: "Confirm journal change",
+      exact: true,
+    });
+    await expect(confirmation).toContainText("My chosen note");
+    const save = (await confirmation
+      .getByRole("button", { name: "Save check-in", exact: true })
+      .boundingBox())!;
+    const cancel = (await confirmation
+      .getByRole("button", { name: "Cancel", exact: true })
+      .boundingBox())!;
+    const description = (await confirmation
+      .locator(".ask-confirm-description")
+      .boundingBox())!;
+    const heading = (await confirmation
+      .getByRole("heading", { name: "Confirm check-in" })
+      .boundingBox())!;
+    const close = (await confirmation
+      .getByRole("button", { name: "Close", exact: true })
+      .boundingBox())!;
+    const bounds = (await confirmation.boundingBox())!;
+    expect(save.x - cancel.x - cancel.width).toBeGreaterThanOrEqual(11);
+    expect(Math.abs(save.y - cancel.y)).toBeLessThan(2);
+    expect(save.height).toBeGreaterThanOrEqual(44);
+    expect(cancel.height).toBeGreaterThanOrEqual(44);
+    expect(save.y - description.y - description.height).toBeGreaterThanOrEqual(
+      20,
+    );
+    expect(heading.x + heading.width).toBeLessThanOrEqual(
+      close.x + close.width,
+    );
+    expect(Math.abs(bounds.x + bounds.width / 2 - width / 2)).toBeLessThan(2);
+    expect(
+      await confirmation.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    expect(
+      (await new AxeBuilder({ page }).include(".ask-journal-confirm").analyze())
+        .violations,
+    ).toEqual([]);
+    await page.screenshot({
+      path: `test-results/ask-confirm-check-in-${width}.png`,
+    });
     expect(calls.filter((c) => c.action === "confirm")).toHaveLength(0);
     await page
       .getByRole("button", { name: "Save check-in", exact: true })

@@ -57,3 +57,39 @@ it("reviews every date and before/after values and saves only on explicit confir
   expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
 });
+
+it.each(["update", "delete"] as const)(
+  "preserves the previous entry and explicit %s confirmation",
+  async (operation) => {
+    const confirm = vi.fn(),
+      close = vi.fn(),
+      user = userEvent.setup();
+    render(
+      <JournalConfirmation
+        intent={{
+          id: "fixture",
+          operation,
+          day: "2026-12-31",
+          mood: operation === "delete" ? null : "green",
+          note: operation === "delete" ? null : "New note",
+          previous: { mood: "amber", note: "Original note" },
+        }}
+        busy={false}
+        confirm={confirm}
+        close={close}
+      />,
+    );
+    expect(screen.getByText("Thursday, 31st December 2026")).toBeVisible();
+    expect(screen.getByText("Original note")).toBeVisible();
+    if (operation === "update")
+      expect(screen.getByText("New note")).toBeVisible();
+    else expect(screen.queryByText("After this change")).toBeNull();
+    const label = operation === "delete" ? "Confirm removal" : "Save check-in";
+    expect(confirm).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(close).toHaveBeenCalledOnce();
+    expect(confirm).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: label }));
+    expect(confirm).toHaveBeenCalledOnce();
+  },
+);
